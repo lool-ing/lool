@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 
 import { openDatabase, type DbHandle } from '../db/index.ts';
-import { scheduleDailyBackup, nextMidnightMs, formatLocalDate } from './daily.ts';
+import { scheduleDailyBackup } from './daily.ts';
+import { nextMidnightMs, formatLocalDate } from '../localDate.ts';
 
 interface Ctx {
   handle: DbHandle;
@@ -244,7 +245,7 @@ describe('scheduleDailyBackup', () => {
     }
   });
 
-  test('test 6: transient failure at midnight retries runOnce after 1h, not the next midnight', async () => {
+  test('test 6: transient failure at start retries runOnce after 1h, not the next midnight', async () => {
     // Pin "now" to 2026-05-15 23:30 local so the first midnight tick is 30 min away.
     const startNow = new Date(2026, 4, 15, 23, 30, 0, 0).getTime();
     let currentNow = startNow;
@@ -273,13 +274,10 @@ describe('scheduleDailyBackup', () => {
       testClock: fixedClock,
     });
     try {
-      // Advance to local midnight (30 min). The scheduled callback fires
-      // runOnce → backup throws → retry() arms a 1h setTimeout.
-      currentNow += 30 * 60 * 1000;
-      mock.timers.tick(30 * 60 * 1000);
+      // The start-up run fires at once → backup throws → a 1h retry is armed.
       // Drain microtasks so the rejected promise's catch runs.
       await new Promise<void>((r) => setImmediate(r));
-      assert.equal(backupCalls, 1, 'first attempt fired at midnight');
+      assert.equal(backupCalls, 1, 'first attempt fired at start');
 
       // Advance by 1h — the retry timer fires runOnce again. The core
       // assertion is that runOnce was invoked a SECOND time after
@@ -301,6 +299,20 @@ describe('scheduleDailyBackup', () => {
       backup.stop();
       mock.timers.reset();
       ctx.handle.sqlite.backup = originalBackup;
+    }
+  });
+
+  test('a start with no backup of the day makes one without waiting for midnight', async () => {
+    const clock = { now: (): number => new Date(2026, 4, 15, 14, 30).getTime() };
+    const backup = scheduleDailyBackup(ctx.handle, { backupDir: ctx.backupDir, testClock: clock });
+    try {
+      const dest = path.join(ctx.backupDir, 'lool.db.bak-2026-05-15');
+      const deadline = Date.now() + 2000;
+      while (!existsSync(dest) && Date.now() < deadline)
+        await new Promise((r) => setTimeout(r, 10));
+      assert.ok(existsSync(dest), 'backup written at start');
+    } finally {
+      backup.stop();
     }
   });
 
