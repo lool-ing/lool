@@ -12,5 +12,7 @@
 </script>
 
 {#if competitionId}
-  <StationClockView {competitionId} />
+  {#key competitionId}
+    <StationClockView {competitionId} />
+  {/key}
 {/if}

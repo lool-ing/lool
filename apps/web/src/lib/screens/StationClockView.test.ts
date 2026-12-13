@@ -30,14 +30,18 @@ describe('StationClockView', () => {
       reader_mode_unknown: false,
     };
     global.fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-      const body = init?.method === 'POST' ? unknown : { entries: [] };
+      const body = init?.method === 'POST' ? unknown : { entries: [], clock_offset_min: 60 };
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       });
     }) as unknown as typeof fetch;
     component = mount(StationClockView, { target: document.body, props: { competitionId: 'c1' } });
-    await tick();
+    // The buttons wait for the list to load.
+    for (let i = 0; i < 6; i++) {
+      await Promise.resolve();
+      await tick();
+    }
     document.querySelector<HTMLElement>('[data-testid="clocks-set"]')!.click();
     for (let i = 0; i < 6; i++) {
       await Promise.resolve();
@@ -48,9 +52,9 @@ describe('StationClockView', () => {
     expect(result).toContain('Kontroll 31:');
     expect(result).toContain('Okänt om klockan ställdes');
     expect(result).not.toContain('Klockan stämmer');
+    // Not shown as set: no time in Ställd, only "okänt".
     const row = document.querySelector('[data-testid="clocks-row"]')!.textContent!;
-    expect(row).toContain('10:00:00');
-    expect(row).toContain('+4,0 s');
+    expect(row).not.toContain('10:00:00');
     expect(row).toContain('okänt, läs igen');
   });
 });
