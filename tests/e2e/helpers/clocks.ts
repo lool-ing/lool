@@ -2,8 +2,9 @@
 // Authored for lool. Not ported from upstream.
 //
 // Setting control clocks needs a reader, so the station-clock routes are
-// mocked with synthetic controls. prepareClocks lists three controls (one
-// set, one only read and off, one unknown), sets a fourth and leaves the
+// mocked with synthetic controls. prepareClocks lists five course controls
+// (one set, one only read and off, one unknown, two not read), starts the
+// automatic mode, which sets the fourth, and leaves it running with the
 // result, the reader warning and the list showing; prepareClocksAsleep
 // answers a read with a control that is asleep.
 import { expect, type Page } from '@playwright/test';
@@ -49,22 +50,33 @@ const SET = {
   reader_mode_unknown: true,
 };
 
+const PROBE = { station_code: 34, offset_ms: 10, uncertainty_ms: 40, reader_mode_unknown: true };
+
 async function mock(page: Page, post: { status: number; json: object }): Promise<void> {
-  await page.route(/\/api\/competitions\/[^/]+\/station-clock/, (route) =>
-    route.request().method() === 'GET'
-      ? route.fulfill({ json: { entries: ENTRIES, clock_offset_min: 60 } })
-      : route.fulfill(post)
-  );
+  await page.route(/\/api\/competitions\/[^/]+\/station-clock/, (route) => {
+    const req = route.request();
+    if (req.method() === 'GET') {
+      const json = {
+        entries: ENTRIES,
+        clock_offset_min: 60,
+        course_controls: [31, 32, 33, 34, 35],
+      };
+      return route.fulfill({ json });
+    }
+    return route.fulfill(req.url().endsWith('/probe') ? { json: PROBE } : post);
+  });
   await page.reload();
-  await expect(page.getByTestId('clocks-row')).toHaveCount(3);
+  await expect(page.getByTestId('clocks-row')).toHaveCount(5);
 }
 
 export async function prepareClocks(page: Page): Promise<void> {
   await mock(page, { status: 200, json: SET });
-  await page.getByTestId('clocks-set').click();
+  await page.getByTestId('clocks-start').click();
   await expect(page.getByTestId('clocks-result')).toContainText('Klockan stämmer');
+  await expect(page.getByTestId('clocks-auto')).toContainText('Kontroll 34 är klar');
   await expect(page.getByTestId('clocks-reader-mode')).toBeVisible();
-  await expect(page.getByTestId('clocks-row')).toHaveCount(4);
+  await expect(page.getByTestId('clocks-progress')).toContainText('2 av 5');
+  await expect(page.getByTestId('clocks-stop')).toBeVisible();
 }
 
 export async function prepareClocksAsleep(page: Page): Promise<void> {
