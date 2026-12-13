@@ -284,6 +284,7 @@ const OWN_PADDING = [
     path: (id: string) => `/competition/${id}/info`,
     view: 'competition-info',
   },
+  { name: 'inställningar', path: () => '/installningar', view: 'settings-view' },
 ];
 for (const screen of OWN_PADDING) {
   for (const [width, height] of [
@@ -307,3 +308,37 @@ for (const screen of OWN_PADDING) {
     });
   }
 }
+
+// The ROC fields look like the Liveresultat fields above them, and a label
+// that wraps does not push its field out of line with the others.
+test('settings ROC fields match the Liveresultat field at 1366×768', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const { competitionId } = await seedCompetition(request, { controls: 3 });
+  await pinActive(page, competitionId);
+  await page.goto('/installningar');
+  const look = (e: Element) => {
+    const s = getComputedStyle(e);
+    const r = e.getBoundingClientRect();
+    return {
+      h: Math.round(r.height),
+      border: s.border,
+      radius: s.borderRadius,
+      bg: s.backgroundColor,
+      pad: s.paddingLeft,
+      font: s.fontSize,
+    };
+  };
+  const live = await page.getByTestId('liveresultat-email').evaluate(look);
+  expect(live.h).toBeGreaterThanOrEqual(44);
+  const ids = ['radio-id', 'radio-start-id', 'radio-controls'];
+  for (const id of [...ids, 'radio-start-codes', 'radio-check-codes', 'radio-finish-codes'])
+    expect(await page.getByTestId(id).evaluate(look), id).toEqual(live);
+  const tops = await Promise.all(
+    ids.map(async (id) => (await page.getByTestId(id).boundingBox())!.y)
+  );
+  expect(new Set(tops).size, `one row: ${tops.join(', ')}`).toBe(1);
+  // The checkbox keeps its text beside it.
+  const box = (await page.getByTestId('radio-enabled').boundingBox())!;
+  const text = (await page.locator('.radio-toggle span').boundingBox())!;
+  expect(text.x - (box.x + box.width)).toBeLessThan(24);
+});
