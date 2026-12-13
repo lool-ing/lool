@@ -50,7 +50,7 @@ const SET = {
 };
 
 async function mock(page: Page, post: { status: number; json: object }): Promise<void> {
-  await page.route('**/station-clock**', (route) =>
+  await page.route(/\/api\/competitions\/[^/]+\/station-clock/, (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({ json: { entries: ENTRIES } })
       : route.fulfill(post)
