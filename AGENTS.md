@@ -57,6 +57,15 @@ pnpm e2e        # when you touch the web app or routes
   so history stays linear; GitHub does not enforce CI while the
   repository is private.
 
+## Agent identity
+
+Claude Code sessions in this repo commit and push as `lool-agent[bot]` with a
+short-lived GitHub App token, set up outside the repo. Don't change
+`user.name`/`user.email`, the remote URL or the gh login to get around it.
+The app cannot change `.github/workflows/`: a push that touches it is
+rejected, so leave workflow changes to Jonas. `gh` commands that need a user
+account (`gh api user`, `--assignee @me`) fail with the app token.
+
 ## Rules that are easy to break
 
 - **No personal data in git.** Real competition data (MeOS databases,
