@@ -10,6 +10,7 @@ import { prepareRegistration } from './helpers/registration.ts';
 import { prepareExport, prepareExportError } from './helpers/export.ts';
 import { prepareEventor, prepareEventorNoKey } from './helpers/eventor.ts';
 import { prepareKvar, prepareKvarAsleep, prepareKvarError } from './helpers/kvar.ts';
+import { prepareClocks, prepareClocksAsleep } from './helpers/clocks.ts';
 import { prepareHome, prepareHomeDelete, prepareHomeError } from './helpers/home.ts';
 import { prepareImport } from './helpers/import.ts';
 import { prepareSettings } from './helpers/settings.ts';
@@ -196,6 +197,18 @@ const SCREENS: Screen[] = [
     url: (id) => `/competition/${id}/kvar-i-skogen`,
     ready: (p) => p.getByTestId('kvariskov-view'),
     prepare: async (page) => prepareKvarError(page),
+  },
+  {
+    name: 'Ställ klockor, ställd kontroll och lista',
+    url: (id) => `/competition/${id}/klockor`,
+    ready: (p) => p.getByTestId('clocks-view'),
+    prepare: async (page) => prepareClocks(page),
+  },
+  {
+    name: 'Ställ klockor, kontrollen sover',
+    url: (id) => `/competition/${id}/klockor`,
+    ready: (p) => p.getByTestId('clocks-view'),
+    prepare: async (page) => prepareClocksAsleep(page),
   },
   {
     name: 'Ny tävling',

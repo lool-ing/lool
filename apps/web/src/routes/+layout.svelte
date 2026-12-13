@@ -57,6 +57,7 @@
     if (p.endsWith('/registration')) return 'registration';
     if (p.endsWith('/lottning')) return 'lottning';
     if (p.endsWith('/kontroll')) return 'prerace';
+    if (p.endsWith('/klockor')) return 'klockor';
     if (p.endsWith('/gissa')) return 'gissa';
     if (p.endsWith('/fika')) return 'fika';
     if (p.endsWith('/results')) return 'results';
@@ -89,6 +90,7 @@
       void goto(resolve('/competition/[id]/registration', { id: activeCompId }));
     else if (route === 'lottning') void goto(resolve('/competition/[id]/lottning', { id: activeCompId }));
     else if (route === 'prerace') void goto(resolve('/competition/[id]/kontroll', { id: activeCompId }));
+    else if (route === 'klockor') void goto(resolve('/competition/[id]/klockor', { id: activeCompId }));
     else if (route === 'gissa') void goto(resolve('/competition/[id]/gissa', { id: activeCompId }));
     else if (route === 'fika') void goto(resolve('/competition/[id]/fika', { id: activeCompId }));
     // These cover the whole window, menu too, and are dragged to the projector.

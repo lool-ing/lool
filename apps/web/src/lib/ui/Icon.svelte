@@ -17,6 +17,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Circle from '@lucide/svelte/icons/circle';
+  import Clock from '@lucide/svelte/icons/clock';
   import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
   import CreditCard from '@lucide/svelte/icons/credit-card';
   import Drum from '@lucide/svelte/icons/drum';
@@ -84,6 +85,7 @@
     'corner-down-right': CornerDownRight,
     'credit-card': CreditCard,
     circle: Circle,
+    clock: Clock,
     mic: Mic,
     trophy: Trophy,
     sun: Sun,

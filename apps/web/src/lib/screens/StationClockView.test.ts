@@ -1,0 +1,56 @@
+// Authored for lool. Not ported from upstream.
+//
+// A clock write the control never confirmed reads as unknown, never as set,
+// even when the clock read back afterwards agrees.
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { flushSync, mount, tick, unmount } from 'svelte';
+
+import StationClockView from './StationClockView.svelte';
+
+describe('StationClockView', () => {
+  let component: ReturnType<typeof mount> | null = null;
+  afterEach(() => {
+    if (component) void unmount(component);
+    component = null;
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('an unconfirmed set says unknown and asks to read again', async () => {
+    const unknown = {
+      event_type: 'station_clock_set',
+      station_code: 31,
+      offset_before_ms: 4_000,
+      offset_ms: 10,
+      uncertainty_ms: 40,
+      outcome: 'unknown',
+      clock_offset_min: 60,
+      at_ms: Date.UTC(2026, 11, 13, 9, 0),
+      reader_mode_unknown: false,
+    };
+    global.fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const body = init?.method === 'POST' ? unknown : { entries: [] };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    component = mount(StationClockView, { target: document.body, props: { competitionId: 'c1' } });
+    await tick();
+    document.querySelector<HTMLElement>('[data-testid="clocks-set"]')!.click();
+    for (let i = 0; i < 6; i++) {
+      await Promise.resolve();
+      await tick();
+    }
+    flushSync();
+    const result = document.querySelector('[data-testid="clocks-result"]')!.textContent!;
+    expect(result).toContain('Kontroll 31:');
+    expect(result).toContain('Okänt om klockan ställdes');
+    expect(result).not.toContain('Klockan stämmer');
+    const row = document.querySelector('[data-testid="clocks-row"]')!.textContent!;
+    expect(row).toContain('10:00:00');
+    expect(row).toContain('+4,0 s');
+    expect(row).toContain('okänt, läs igen');
+  });
+});
