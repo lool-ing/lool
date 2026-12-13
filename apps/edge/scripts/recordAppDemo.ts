@@ -280,6 +280,7 @@ export async function recordAppDemo(cards = Infinity): Promise<DemoRecording> {
         'export/preview?status=Final',
         'event-codes',
         'liveresultat/credentials',
+        'station-clock',
         // The runner card looks up the runner's guess.
         'guesses',
       ].map((u) => `${base}/${u}`),
