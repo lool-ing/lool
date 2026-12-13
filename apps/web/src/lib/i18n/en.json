@@ -1624,5 +1624,6 @@
   "clocks.state.agrees": "agrees",
   "clocks.state.off": "off",
   "clocks.state.unknown": "unknown, read again",
-  "clocks.legend": "Plus means the control is ahead of the competition clock, minus that it is behind."
+  "clocks.legend": "Plus means the control is ahead of the competition clock, minus that it is behind.",
+  "clocks.dstGap": "The clock cannot be set right now: the competition clock's time does not exist on this computer during the daylight saving change. Try again in an hour."
 }

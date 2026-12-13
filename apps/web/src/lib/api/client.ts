@@ -1895,12 +1895,16 @@ export type StationClockEntry = {
   at_ms: number;
 } & (
   | { event_type: 'station_clock_checked' }
-  | { event_type: 'station_clock_set'; offset_before_ms: number; outcome: 'set' | 'unknown' }
+  | {
+      event_type: 'station_clock_set';
+      offset_before_ms: number | null;
+      outcome: 'set' | 'unknown';
+    }
 );
 
 export function listStationClocks(
   competitionId: string
-): Promise<{ entries: StationClockEntry[] }> {
+): Promise<{ entries: StationClockEntry[]; clock_offset_min: number }> {
   return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock`);
 }
 

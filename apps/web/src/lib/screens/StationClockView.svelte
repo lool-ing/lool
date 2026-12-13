@@ -30,12 +30,15 @@
   let { competitionId }: Props = $props();
 
   let entries = $state<StationClockEntry[]>([]);
+  /** The competition clock's offset now; null until the list is loaded. */
+  let clockOffsetMin = $state<number | null>(null);
   let last = $state<StationClockEntry | null>(null);
-  let busy = $state<'check' | 'set' | null>(null);
+  // Busy while the list loads too: a late list must not replace a new entry.
+  let busy = $state<'load' | 'check' | 'set' | null>('load');
   let error = $state<string | null>(null);
   let readerMode = $state(false);
 
-  const rows = $derived(clockRows(entries));
+  const rows = $derived(clockRows(entries, clockOffsetMin ?? last?.clock_offset_min ?? 0));
   const offset = (ms: number | null): string =>
     ms === null ? '—' : formatOffset(ms, currentLocale() === 'en' ? '.' : ',');
 
@@ -50,14 +53,15 @@
     } catch (err) {
       const body = (err as { body?: { error?: string; reader_mode_unknown?: boolean } } | null)
         ?.body;
-      readerMode = body?.reader_mode_unknown === true;
+      // Only an answer that says how the reader is changes the warning.
+      if (body?.reader_mode_unknown !== undefined) readerMode = body.reader_mode_unknown;
       last = null;
-      error =
-        body?.error === 'station_asleep'
-          ? t('clocks.asleep')
-          : body?.error === 'no_reader'
-            ? t('clocks.noReader')
-            : userMessage(err);
+      const known: Record<string, string> = {
+        station_asleep: t('clocks.asleep'),
+        no_reader: t('clocks.noReader'),
+        dst_gap: t('clocks.dstGap'),
+      };
+      error = known[body?.error ?? ''] ?? userMessage(err);
     } finally {
       busy = null;
     }
@@ -65,9 +69,11 @@
 
   onMount(async () => {
     try {
-      entries = (await listStationClocks(competitionId)).entries;
+      ({ entries, clock_offset_min: clockOffsetMin } = await listStationClocks(competitionId));
     } catch (err) {
       error = userMessage(err);
+    } finally {
+      busy = null;
     }
   });
 </script>

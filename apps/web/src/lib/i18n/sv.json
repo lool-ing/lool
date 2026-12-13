@@ -1624,5 +1624,6 @@
   "clocks.state.agrees": "stämmer",
   "clocks.state.off": "går fel",
   "clocks.state.unknown": "okänt, läs igen",
-  "clocks.legend": "Plus betyder att kontrollen går före tävlingsklockan, minus att den går efter."
+  "clocks.legend": "Plus betyder att kontrollen går före tävlingsklockan, minus att den går efter.",
+  "clocks.dstGap": "Klockan kan inte ställas just nu: tävlingsklockans tid finns inte på den här datorn under sommartidsomställningen. Försök igen om en timme."
 }
