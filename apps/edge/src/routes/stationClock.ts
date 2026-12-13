@@ -6,18 +6,20 @@
 //   POST /api/competitions/:id/station-clock/check  read its code and clock
 //   POST /api/competitions/:id/station-clock/set    set it to the competition
 //                                                   clock, read it back
-//   GET  /api/competitions/:id/station-clock        every check and set
+//   GET  /api/competitions/:id/station-clock        every check and set, and
+//                                                   the competition clock now
 //
 // Each check and set is an event (station_clock_checked / station_clock_set,
 // ADR-0003), so it is evidence afterwards. Offsets are against the
 // competition clock (ADR-0009), not this computer's zone.
 //
 // Errors: 404 competition_not_found, 503 no_reader, 503 station_asleep
-// (wake the control with a card), 500 clock_failed. A set that fails after
-// the first read (the write unconfirmed, or confirmed but not read back) is
-// recorded and answered with outcome 'unknown', never as set.
-// reader_mode_unknown: the reader may still forward to the control; card
-// reads need a reconnect.
+// (wake the control with a card), 409 dst_gap (the competition clock's time
+// does not exist in this computer's zone, within an hour of a DST switch),
+// 500 clock_failed. A set that fails after a station answered (the write
+// unconfirmed, or confirmed but not read back) is recorded and answered
+// with outcome 'unknown', never as set. reader_mode_unknown: the reader may
+// still forward to the control; card reads need a reconnect.
 
 import type { FastifyInstance } from 'fastify';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -36,15 +38,51 @@ import { competitionClockOffsetMin } from '../time/competitionClock.ts';
 
 const TYPES = ['station_clock_checked', 'station_clock_set'] as const;
 
+/** This computer's zone offset at an instant: the library reads and writes
+ * the station's wall clock as local time. */
+const zoneMs = (t: number): number => -new Date(t).getTimezoneOffset() * 60_000;
+
+/** The instant whose local wall clock shows `wall` (wall-clock fields as if
+ * UTC), or undefined when that time does not exist locally (a DST gap). */
+function localInstant(wall: number): number | undefined {
+  const first = wall - zoneMs(wall);
+  return [first, wall - zoneMs(first)].find((t) => t + zoneMs(t) === wall);
+}
+
 export default async function registerStationClockRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/competitions/:id/station-clock', async (req) => {
+  const clockOffsetOf = (id: string): number | undefined => {
+    const comp = app.loolDb.db
+      .select({ date: competitions.date, clockOffsetMin: competitions.clockOffsetMin })
+      .from(competitions)
+      .where(eq(competitions.id, id))
+      .get();
+    return comp && competitionClockOffsetMin(comp.date, comp.clockOffsetMin);
+  };
+
+  // One check or set at a time: a set reads and then writes in two coupled
+  // sessions, and another request between them would make its "before" wrong.
+  let queue: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = queue.then(fn, fn);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  app.get<{ Params: { id: string } }>('/api/competitions/:id/station-clock', async (req, reply) => {
+    const clockOffsetMin = clockOffsetOf(req.params.id);
+    if (clockOffsetMin === undefined) {
+      return reply.code(404).send({ error: 'competition_not_found' });
+    }
     const rows = app.loolDb.db
       .select({ payload: events.payload, at: events.eventTimeMs })
       .from(events)
       .where(and(eq(events.competitionId, req.params.id), inArray(events.eventType, [...TYPES])))
       .orderBy(asc(events.eventTimeMs), asc(events.localSeq))
       .all();
-    return { entries: rows.map((r) => ({ ...r.payload, at_ms: r.at })) };
+    return {
+      clock_offset_min: clockOffsetMin,
+      entries: rows.map((r) => ({ ...r.payload, at_ms: r.at })),
+    };
   });
 
   for (const action of ['check', 'set'] as const) {
@@ -52,28 +90,25 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       `/api/competitions/:id/station-clock/${action}`,
       async (req, reply) => {
         const { id } = req.params;
-        const comp = app.loolDb.db
-          .select({ date: competitions.date, clockOffsetMin: competitions.clockOffsetMin })
-          .from(competitions)
-          .where(eq(competitions.id, id))
-          .get();
-        if (!comp) return reply.code(404).send({ error: 'competition_not_found' });
+        const clockOffsetMin = clockOffsetOf(id);
+        if (clockOffsetMin === undefined) {
+          return reply.code(404).send({ error: 'competition_not_found' });
+        }
 
         const lifecycles = app.bridgeLifecycles;
         const station =
           (lifecycles.find((lc) => lc.status().connected) ?? lifecycles[0])?.getStation() ?? null;
         if (!station) return reply.code(503).send({ error: 'no_reader' });
 
-        const clockOffsetMin = competitionClockOffsetMin(comp.date, comp.clockOffsetMin);
-        // The library reads and writes this computer's local wall clock; this
-        // moves it onto the competition clock. shortcut: the zone offset is
-        // taken now, so within an hour of a DST switch a reading can be an
-        // hour off; a fixed-offset option in the library would remove it.
-        const shiftMs = (clockOffsetMin + new Date().getTimezoneOffset()) * 60_000;
-        const off = (t: StationTime): number => t.offsetMs - shiftMs;
+        const offsetMs = clockOffsetMin * 60_000;
+        // The station's wall clock minus the competition clock.
+        const off = (t: StationTime): number => t.offsetMs + zoneMs(t.time.getTime()) - offsetMs;
 
+        // Whether the reader's direct mode was confirmed after the last
+        // coupled session; the library throws ReaderModeUnknownError when not.
         let readerModeUnknown = false;
         const run = async <T>(op: () => Promise<T>): Promise<T> => {
+          readerModeUnknown = false;
           try {
             return await op();
           } catch (err) {
@@ -84,59 +119,76 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
           }
         };
 
-        let payload: EventPayload;
-        try {
-          const before = await run(() => getCoupledStationTime(station));
-          if (action === 'check') {
-            payload = {
-              event_type: 'station_clock_checked',
-              station_code: before.stationCode,
-              offset_ms: off(before),
-              uncertainty_ms: before.uncertaintyMs,
-              clock_offset_min: clockOffsetMin,
-            };
-          } else {
-            let after: StationTime | undefined;
-            let outcome: 'set' | 'unknown' = 'set';
+        return oneAtATime(async () => {
+          let payload: EventPayload;
+          try {
+            let before: StationTime | null = null;
             try {
-              after = await run(() =>
-                setCoupledStationTime(station, new Date(Date.now() + shiftMs))
-              );
+              before = await run(() => getCoupledStationTime(station));
             } catch (err) {
-              // Asleep: nothing was written. Any other failure may come after
-              // the write (a lost reply, a failed read-back): never "set".
-              if (err instanceof CoupledStationAsleepError) throw err;
-              app.log.warn({ err, competitionId: id }, 'station clock set unconfirmed');
-              outcome = 'unknown';
-              after = err instanceof ClockWriteUnknownError ? err.readBack : undefined;
+              // A station that answers with a clock that cannot be read
+              // (never set, an impossible date) can still be set.
+              if (action === 'check' || err instanceof CoupledStationAsleepError) throw err;
             }
-            payload = {
-              event_type: 'station_clock_set',
-              station_code: before.stationCode,
-              offset_before_ms: off(before),
-              offset_ms: after ? off(after) : null,
-              uncertainty_ms: after?.uncertaintyMs ?? null,
-              outcome,
-              clock_offset_min: clockOffsetMin,
-            };
+            if (action === 'check') {
+              payload = {
+                event_type: 'station_clock_checked',
+                station_code: before!.stationCode,
+                offset_ms: off(before!),
+                uncertainty_ms: before!.uncertaintyMs,
+                clock_offset_min: clockOffsetMin,
+              };
+            } else {
+              const target = localInstant(Date.now() + offsetMs);
+              if (target === undefined) {
+                return reply
+                  .code(409)
+                  .send({ error: 'dst_gap', reader_mode_unknown: readerModeUnknown });
+              }
+              let after: StationTime | undefined;
+              let outcome: 'set' | 'unknown' = 'set';
+              try {
+                after = await run(() => setCoupledStationTime(station, new Date(target)));
+              } catch (err) {
+                after = err instanceof ClockWriteUnknownError ? err.readBack : undefined;
+                // Asleep: nothing was written. With no reading at all there is
+                // no station to record it for.
+                if (err instanceof CoupledStationAsleepError || !(before ?? after)) throw err;
+                // Any other failure may come after the write: never "set".
+                app.log.warn({ err, competitionId: id }, 'station clock set unconfirmed');
+                outcome = 'unknown';
+              }
+              const answered = (after ?? before)!;
+              // Another station answered the write: this one's "before" is unknown.
+              const same = before !== null && before.stationCode === answered.stationCode;
+              payload = {
+                event_type: 'station_clock_set',
+                station_code: answered.stationCode,
+                offset_before_ms: same ? off(before!) : null,
+                offset_ms: after ? off(after) : null,
+                uncertainty_ms: after?.uncertaintyMs ?? null,
+                outcome,
+                clock_offset_min: clockOffsetMin,
+              };
+            }
+          } catch (err) {
+            const reader_mode_unknown = readerModeUnknown;
+            if (err instanceof CoupledStationAsleepError) {
+              return reply.code(503).send({ error: 'station_asleep', reader_mode_unknown });
+            }
+            app.log.error({ err, competitionId: id, action }, 'station clock failed');
+            const message = err instanceof Error ? err.message : String(err);
+            return reply.code(500).send({ error: 'clock_failed', message, reader_mode_unknown });
           }
-        } catch (err) {
-          const reader_mode_unknown = readerModeUnknown;
-          if (err instanceof CoupledStationAsleepError) {
-            return reply.code(503).send({ error: 'station_asleep', reader_mode_unknown });
-          }
-          app.log.error({ err, competitionId: id, action }, 'station clock failed');
-          const message = err instanceof Error ? err.message : String(err);
-          return reply.code(500).send({ error: 'clock_failed', message, reader_mode_unknown });
-        }
 
-        const at = Date.now();
-        insertEvent(app.loolDb, app.loolNodeId, payload.event_type, at, payload, id, {
-          source: 'screen',
-          actor: req.loolActor,
+          const at = Date.now();
+          insertEvent(app.loolDb, app.loolNodeId, payload.event_type, at, payload, id, {
+            source: 'screen',
+            actor: req.loolActor,
+          });
+          app.log.info({ competitionId: id, ...payload }, `station clock ${action}`);
+          return { ...payload, at_ms: at, reader_mode_unknown: readerModeUnknown };
         });
-        app.log.info({ competitionId: id, ...payload }, `station clock ${action}`);
-        return { ...payload, at_ms: at, reader_mode_unknown: readerModeUnknown };
       }
     );
   }

@@ -5,7 +5,7 @@
 // this computer's zone, so a test only passes when the route converts
 // between the two (ADR-0009), whatever zone the tests run in.
 
-import { describe, test, beforeEach, afterEach } from 'node:test';
+import { describe, test, beforeEach, afterEach, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 
@@ -13,6 +13,7 @@ import { buildServer } from '../server.ts';
 import { openDatabase, type DbHandle } from '../db/index.ts';
 import { ensureNodeId } from '../db/node-id.ts';
 import { competitions, events } from '../db/schema.ts';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { proto, arr2date, date2arr } from '@lool-ing/sportident';
 import type { SiMainStation, SiMessageWithoutMode } from '@lool-ing/sportident';
@@ -26,31 +27,55 @@ const NEAR = 250;
  * `skew`. `fail` makes it drop a command every time. */
 class MockControl {
   skew = 0;
+  code = CODE;
+  sets = 0;
   fail = new Set<number>();
   /** Fail only SET_MS direct (the reader is left forwarding). */
   failDirect = false;
+  /** Fail SET_MS direct until a SET_TIME arrives: only the first session's. */
+  failDirectUntilSet = false;
   /** Answer SET_TIME, then drop every read: a write confirmed, never read back. */
   silentAfterSet = false;
+  /** The clock was never set: month 0 until a SET_TIME. */
+  unset = false;
+  /** After the first clock read another control answers (it was swapped). */
+  swapTo: number | null = null;
   sendMessage(message: SiMessageWithoutMode): Promise<number[][]> {
     const { command, parameters } = message;
     if (this.fail.has(command)) return Promise.reject(new Error('timed out (mock)'));
     if (command === proto.cmd.SET_MS) {
-      if (this.failDirect && parameters[0] === proto.P_MS_DIRECT) {
+      if ((this.failDirect || this.failDirectUntilSet) && parameters[0] === proto.P_MS_DIRECT) {
         return Promise.reject(new Error('timed out (mock)'));
       }
       return Promise.resolve([[command, 3, 0, 10, parameters[0]!]]);
     }
     if (command === proto.cmd.SET_TIME) {
+      this.sets++;
       this.skew = arr2date(parameters)!.getTime() - Date.now();
+      this.unset = this.failDirectUntilSet = false;
       if (this.silentAfterSet) this.fail.add(proto.cmd.GET_TIME);
     }
     if (command === proto.cmd.GET_TIME || command === proto.cmd.SET_TIME) {
-      return Promise.resolve([
-        [command, 9, 0, CODE, ...date2arr(new Date(Date.now() + this.skew))],
-      ]);
+      const time = date2arr(new Date(Date.now() + this.skew));
+      if (this.unset) time[1] = 0;
+      const reply = [command, 9, 0, this.code, ...time];
+      if (command === proto.cmd.GET_TIME && this.swapTo !== null) {
+        [this.code, this.swapTo] = [this.swapTo, null];
+      }
+      return Promise.resolve([reply]);
     }
     return Promise.resolve([[]]);
   }
+}
+
+/** Run a test in another time zone; the library reads local time. */
+function inZone(t: TestContext, tz: string): void {
+  const was = process.env['TZ'];
+  process.env['TZ'] = tz;
+  t.after(() => {
+    if (was === undefined) delete process.env['TZ'];
+    else process.env['TZ'] = was;
+  });
 }
 
 const lifecycle = (station: MockControl) => ({
@@ -99,7 +124,16 @@ describe('station clock', () => {
     app.inject({ method: 'POST', url: `/api/competitions/${id}/station-clock/${action}` });
   const logged = () => handle.db.select().from(events).all();
   const near = (actual: number | null, expected: number) =>
-    assert.ok(Math.abs(actual! - expected) < NEAR, `${actual} is not near ${expected}`);
+    assert.ok(
+      typeof actual === 'number' && Math.abs(actual - expected) < NEAR,
+      `${actual} is not near ${expected}`
+    );
+  const setCompetition = (date: string, clockOffsetMin: number) =>
+    handle.db
+      .update(competitions)
+      .set({ date, clockOffsetMin })
+      .where(eq(competitions.id, id))
+      .run();
 
   test('check: code and offset from the competition clock, recorded', async () => {
     control.skew = HOUR + 2_000; // two seconds ahead of the competition clock
@@ -151,6 +185,57 @@ describe('station clock', () => {
     assert.equal(logged().length, 1);
   });
 
+  test('a clock that was never set can be set; its before is unknown', async () => {
+    control.unset = true;
+    const body = (await post('set')).json();
+    assert.equal(body.outcome, 'set');
+    assert.equal(body.offset_before_ms, null);
+    near(body.offset_ms, 0);
+  });
+
+  test('another control answering the write gets the event, with no before', async () => {
+    control.swapTo = 32;
+    const body = (await post('set')).json();
+    assert.equal(body.station_code, 32);
+    assert.equal(body.offset_before_ms, null);
+  });
+
+  test('two sets at once: the second reads what the first wrote', async () => {
+    const [a, b] = await Promise.all([post('set'), post('set')]);
+    near(a.json().offset_before_ms, -HOUR);
+    near(b.json().offset_before_ms, 0);
+  });
+
+  test('the reader warning follows the last session, not an earlier one', async () => {
+    control.failDirectUntilSet = true;
+    const body = (await post('set')).json();
+    assert.equal(body.outcome, 'set');
+    assert.equal(body.reader_mode_unknown, false);
+  });
+
+  test('a competition clock time that does not exist locally: 409, nothing written', async (t) => {
+    inZone(t, 'Europe/Stockholm');
+    // 00:30Z on the spring DST day: 01:30 here, 02:30 on a +120 competition
+    // clock, a time Stockholm skips.
+    t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 2, 29, 0, 30) });
+    setCompetition('2026-03-29', 120);
+    const res = await post('set');
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.json().error, 'dst_gap');
+    assert.equal(control.sets, 0);
+    assert.equal(logged().length, 0);
+  });
+
+  test('a reading in the repeated autumn hour lands on the competition clock', async (t) => {
+    inZone(t, 'Europe/Stockholm');
+    // 00:59Z: 02:59 here, 01:59 on a +60 competition clock. The control
+    // shows 02:01 (the second 02:01 of the night): two minutes ahead.
+    t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 9, 25, 0, 59) });
+    setCompetition('2026-10-25', 60);
+    control.skew = 2 * 60_000;
+    near((await post('check')).json().offset_ms, 2 * 60_000);
+  });
+
   test('asleep: 503, nothing recorded', async () => {
     control.fail.add(proto.cmd.GET_TIME);
     const res = await post('check');
@@ -185,6 +270,12 @@ describe('station clock', () => {
       ['station_clock_checked', 'station_clock_set']
     );
     assert.equal(typeof entries[1].at_ms, 'number');
+    assert.equal(res.json().clock_offset_min, localMin + 60);
+  });
+
+  test('GET for a competition that does not exist: 404', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/competitions/nope/station-clock' });
+    assert.equal(res.statusCode, 404);
   });
 
   test('the projection and results read a log with these events', async () => {
