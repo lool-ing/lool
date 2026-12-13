@@ -1902,9 +1902,12 @@ export type StationClockEntry = {
     }
 );
 
-export function listStationClocks(
-  competitionId: string
-): Promise<{ entries: StationClockEntry[]; clock_offset_min: number }> {
+export function listStationClocks(competitionId: string): Promise<{
+  entries: StationClockEntry[];
+  clock_offset_min: number;
+  /** The codes on the competition's courses, each once, in order. */
+  course_controls: number[];
+}> {
   return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock`);
 }
 
@@ -1918,6 +1921,19 @@ export function postStationClock(
     `/api/competitions/${encodeURIComponent(competitionId)}/station-clock/${action}`,
     { method: 'POST', body: {} }
   );
+}
+
+/** Which control lies on the reader and its offset; recorded nowhere. */
+export function probeStationClock(competitionId: string): Promise<{
+  station_code: number;
+  offset_ms: number;
+  uncertainty_ms: number;
+  reader_mode_unknown: boolean;
+}> {
+  return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock/probe`, {
+    method: 'POST',
+    body: {},
+  });
 }
 
 // ---------------------------------------------------------------------------

@@ -1,13 +1,14 @@
 <!--
   Authored for lool. Not ported from upstream.
 
-  StationClockView: set the clock of every control before a race. The
-  organiser wakes a control with a card and lays it on the reader; "Ställ
-  klockan" reads its code and clock, sets it to the competition clock
-  (ADR-0009) and reads it back; "Läs klockan" only reads. Every check and
-  set is an event on the edge (routes/stationClock.ts). A write the
-  station never confirmed shows as unknown, never as set. The list shows
-  each control done so far, by code, so the ones left are easy to see.
+  StationClockView: set the clock of every control before a race. "Starta"
+  runs the automatic mode (station-clock.ts autoSet): each control laid on
+  the reader is set to the competition clock (ADR-0009), read back, and
+  once it agrees the computer beeps and the row turns green; then it waits
+  until the control is taken away. "Läs klockan" only reads. Every check
+  and set is an event on the edge (routes/stationClock.ts). A write the
+  station never confirmed shows as unknown, never as set. The list starts
+  with the controls on the courses, so the ones left are easy to see.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -18,10 +19,11 @@
   import {
     listStationClocks,
     postStationClock,
+    probeStationClock,
     type StationClockEntry,
   } from '#lib/api/client.ts';
   import { formatClockTime } from '@lool-ing/shared-types';
-  import { clockRows, formatOffset, stateOf } from './station-clock.ts';
+  import { autoSet, clockRows, formatOffset, stateOf, type AutoNote } from './station-clock.ts';
 
   interface Props {
     competitionId: string;
@@ -32,49 +34,132 @@
   let entries = $state<StationClockEntry[]>([]);
   /** The competition clock's offset now; null until the list is loaded. */
   let clockOffsetMin = $state<number | null>(null);
+  let courseCodes = $state<number[]>([]);
   let last = $state<StationClockEntry | null>(null);
   // Busy while the list loads too: a late list must not replace a new entry.
-  let busy = $state<'load' | 'check' | 'set' | null>('load');
+  let busy = $state<'load' | 'check' | null>('load');
   let error = $state<string | null>(null);
   let readerMode = $state(false);
+  /** Automatic mode asked to run, and its loop still running. */
+  let auto = $state(false);
+  let looping = $state(false);
+  let note = $state<AutoNote | null>(null);
+  /** Why the automatic mode stopped by itself. */
+  let ended = $state<string | null>(null);
+  let audio: AudioContext | null = null;
 
-  const rows = $derived(clockRows(entries, clockOffsetMin ?? last?.clock_offset_min ?? 0));
+  const rows = $derived(
+    clockRows(entries, clockOffsetMin ?? last?.clock_offset_min ?? 0, courseCodes)
+  );
+  const courseDone = $derived(
+    rows.filter((r) => r.state === 'agrees' && courseCodes.includes(r.code)).length
+  );
   const offset = (ms: number | null): string =>
     ms === null ? '—' : formatOffset(ms, currentLocale() === 'en' ? '.' : ',');
 
-  async function run(action: 'check' | 'set'): Promise<void> {
-    busy = action;
-    error = null;
+  /** The edge's error code; the reader warning changes only when it says. */
+  function errorCode(err: unknown): string {
+    const body = (err as { body?: { error?: string; reader_mode_unknown?: boolean } } | null)
+      ?.body;
+    if (body?.reader_mode_unknown !== undefined) readerMode = body.reader_mode_unknown;
+    return body?.error || 'failed';
+  }
+
+  /** A check or set: its entry, or the edge's error code. */
+  async function send(action: 'check' | 'set'): Promise<StationClockEntry | string> {
     try {
       const { reader_mode_unknown, ...entry } = await postStationClock(competitionId, action);
       readerMode = reader_mode_unknown;
       entries = [...entries, entry as StationClockEntry];
       last = entry as StationClockEntry;
+      error = null;
+      return entry as StationClockEntry;
     } catch (err) {
-      const body = (err as { body?: { error?: string; reader_mode_unknown?: boolean } } | null)
-        ?.body;
-      // Only an answer that says how the reader is changes the warning.
-      if (body?.reader_mode_unknown !== undefined) readerMode = body.reader_mode_unknown;
-      last = null;
+      const code = errorCode(err);
       const known: Record<string, string> = {
         station_asleep: t('clocks.asleep'),
         no_reader: t('clocks.noReader'),
         dst_gap: t('clocks.dstGap'),
       };
-      error = known[body?.error ?? ''] ?? userMessage(err);
-    } finally {
-      busy = null;
+      // Asleep is the automatic mode's normal wait; its note says what to do.
+      error = auto && code === 'station_asleep' ? null : (known[code] ?? userMessage(err));
+      return code;
     }
   }
 
-  onMount(async () => {
+  async function check(): Promise<void> {
+    busy = 'check';
+    await send('check');
+    busy = null;
+  }
+
+  function beep(): void {
+    if (!audio) return;
+    const tone = audio.createOscillator();
+    tone.frequency.value = 1760;
+    tone.connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + 0.15);
+  }
+
+  async function start(): Promise<void> {
+    // A browser starts sound only from a click, so the beep is made ready here.
     try {
-      ({ entries, clock_offset_min: clockOffsetMin } = await listStationClocks(competitionId));
+      audio ??= new AudioContext();
+      void audio.resume();
+    } catch {
+      audio = null; // no sound: the green row and the text say it
+    }
+    auto = looping = true;
+    ended = error = note = null;
+    const end = await autoSet({
+      post: send,
+      probe: async () => {
+        try {
+          const { reader_mode_unknown, ...probe } = await probeStationClock(competitionId);
+          readerMode = reader_mode_unknown;
+          return probe;
+        } catch (err) {
+          return errorCode(err);
+        }
+      },
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      running: () => auto,
+      note: (n) => (note = n),
+      done: beep,
+    });
+    auto = looping = false;
+    note = null;
+    if (end === 'idle') ended = t('clocks.autoIdle');
+    else if (end !== 'stopped') ended = t('clocks.autoGaveUp', { code: end.gaveUp });
+  }
+
+  async function load(): Promise<void> {
+    try {
+      ({
+        entries,
+        clock_offset_min: clockOffsetMin,
+        course_controls: courseCodes,
+      } = await listStationClocks(competitionId));
     } catch (err) {
       error = userMessage(err);
     } finally {
       busy = null;
     }
+  }
+
+  onMount(() => {
+    // Hidden or left: stop, so the reader goes back to reading cards.
+    const hidden = (): void => {
+      if (document.hidden) auto = false;
+    };
+    document.addEventListener('visibilitychange', hidden);
+    void load();
+    return () => {
+      auto = false;
+      document.removeEventListener('visibilitychange', hidden);
+      void audio?.close();
+    };
   });
 </script>
 
@@ -93,13 +178,19 @@
   </section>
 
   <section class="actions">
-    <Button onclick={() => void run('set')} disabled={busy !== null} data-testid="clocks-set">
-      {busy === 'set' ? t('clocks.setting') : t('clocks.set')}
-    </Button>
+    {#if looping}
+      <Button onclick={() => (auto = false)} disabled={!auto} data-testid="clocks-stop">
+        {auto ? t('clocks.stop') : t('clocks.stopping')}
+      </Button>
+    {:else}
+      <Button onclick={() => void start()} disabled={busy !== null} data-testid="clocks-start">
+        {t('clocks.start')}
+      </Button>
+    {/if}
     <Button
       variant="secondary"
-      onclick={() => void run('check')}
-      disabled={busy !== null}
+      onclick={() => void check()}
+      disabled={busy !== null || looping}
       data-testid="clocks-check"
     >
       {busy === 'check' ? t('clocks.checking') : t('clocks.check')}
@@ -107,6 +198,23 @@
   </section>
 
   <div aria-live="polite">
+    {#if looping}
+      <div class="box info" data-testid="clocks-auto">
+        <strong>{t('clocks.autoOn')}</strong>
+        {#if note?.kind === 'swap'}
+          {t('clocks.autoSwap', { code: note.code })}
+        {:else if note?.kind === 'adjust'}
+          {t('clocks.autoAdjust')}
+        {:else if note?.kind !== 'error'}
+          {t('clocks.autoPlace')}
+        {/if}
+      </div>
+    {:else if ended !== null}
+      <div class="box warn" data-testid="clocks-ended">
+        <Icon name="alert-triangle" size={18} />
+        {ended}
+      </div>
+    {/if}
     {#if error !== null}
       <div class="box err" data-testid="clocks-error">
         <Icon name="alert-triangle" size={18} />
@@ -138,6 +246,11 @@
 
   <section>
     <h2 class="h1">{t('clocks.done', { count: rows.length })}</h2>
+    {#if courseCodes.length > 0}
+      <p data-testid="clocks-progress">
+        {t('clocks.progress', { done: courseDone, total: courseCodes.length })}
+      </p>
+    {/if}
     {#if rows.length === 0}
       <p class="muted">{t('clocks.none')}</p>
     {:else}
@@ -152,15 +265,15 @@
         </thead>
         <tbody>
           {#each rows as row (row.code)}
-            <tr data-testid="clocks-row">
+            <tr data-testid="clocks-row" class:ok={row.state === 'agrees'}>
               <td class="num">{row.code}</td>
               <td class="num">
                 {row.set ? formatClockTime(row.set.at_ms, row.set.clock_offset_min) : '—'}
               </td>
               <td class="num">{row.set ? offset(row.set.offset_before_ms) : '—'}</td>
               <td class="num">
-                {#if row.state === 'unknown'}
-                  {t('clocks.state.unknown')}
+                {#if row.state === 'unknown' || row.state === 'todo'}
+                  {t(`clocks.state.${row.state}`)}
                 {:else}
                   {offset(row.offset_ms)}, {t(`clocks.state.${row.state}`)}
                 {/if}
@@ -207,8 +320,11 @@
     background: var(--bg-elev);
     border: 1px solid var(--border);
   }
-  .box.ok {
+  .box.ok,
+  tr.ok {
     background: color-mix(in srgb, var(--ok) 12%, transparent);
+  }
+  .box.ok {
     border: 1px solid var(--ok);
   }
   .box.warn {

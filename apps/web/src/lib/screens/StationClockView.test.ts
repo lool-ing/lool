@@ -1,7 +1,8 @@
 // Authored for lool. Not ported from upstream.
 //
 // A clock write the control never confirmed reads as unknown, never as set,
-// even when the clock read back afterwards agrees.
+// even when the clock read back afterwards agrees; the automatic mode gives
+// up after three tries and says so, with no beep.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
@@ -30,7 +31,8 @@ describe('StationClockView', () => {
       reader_mode_unknown: false,
     };
     global.fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-      const body = init?.method === 'POST' ? unknown : { entries: [], clock_offset_min: 60 };
+      const list = { entries: [], clock_offset_min: 60, course_controls: [31, 45] };
+      const body = init?.method === 'POST' ? unknown : list;
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -42,8 +44,8 @@ describe('StationClockView', () => {
       await Promise.resolve();
       await tick();
     }
-    document.querySelector<HTMLElement>('[data-testid="clocks-set"]')!.click();
-    for (let i = 0; i < 6; i++) {
+    document.querySelector<HTMLElement>('[data-testid="clocks-start"]')!.click();
+    for (let i = 0; i < 40; i++) {
       await Promise.resolve();
       await tick();
     }
@@ -56,5 +58,9 @@ describe('StationClockView', () => {
     const row = document.querySelector('[data-testid="clocks-row"]')!.textContent!;
     expect(row).not.toContain('10:00:00');
     expect(row).toContain('okänt, läs igen');
+    expect(document.querySelector('[data-testid="clocks-ended"]')!.textContent).toContain(
+      'Kontroll 31 gick inte att ställa säkert'
+    );
+    expect(document.body.textContent).toContain('inte ställd'); // 45, on a course
   });
 });
