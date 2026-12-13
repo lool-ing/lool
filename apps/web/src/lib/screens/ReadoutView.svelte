@@ -235,6 +235,14 @@
    * `new Set([...prev, x])` everywhere this is updated. */
   let returnedHiredCardNumbers: Set<number> = $state(new Set());
 
+  // Beside the card the history rail is on screen, and floating prompts would
+  // cover it: there they sit at the top of the rail. Stacked (phone, tablet) they
+  // float at the bottom. 958 = the @container readout (max-width: 958px) below.
+  // shortcut: crossing 958 px remounts a prompt and drops a save in flight; keep
+  // one instance across both places if resizing mid-prompt ever matters.
+  let readoutW = $state(0);
+  const promptsInRail = $derived(readoutW > 958);
+
   // Edit-competitor modal — non-null = open with that competitor id loaded
   // from the competitors map. Save flows through editCompetitorProfile
   // (PATCH /api/competitors/:id/profile) and refetchCompetitors.
@@ -946,7 +954,30 @@
   }
 </script>
 
-<div class="readout-wrap">
+{#snippet prompts()}
+  {#if pendingConsentToast}
+    <ConsentConfirmationToast
+      competitorId={pendingConsentToast.competitorId}
+      competitorName={pendingConsentToast.competitorName}
+      className={pendingConsentToast.className}
+      onResolved={onConsentToastResolved}
+    />
+  {/if}
+
+  {#if pendingHyrbrickaToast}
+    <HyrbrickaToast
+      cardNumber={pendingHyrbrickaToast.cardNumber}
+      contactName={pendingHyrbrickaToast.contactName}
+      contactPhone={pendingHyrbrickaToast.contactPhone}
+      contactEmail={pendingHyrbrickaToast.contactEmail}
+      note={pendingHyrbrickaToast.note}
+      onReturn={onHyrbrickaReturn}
+      onDismiss={onHyrbrickaDismiss}
+    />
+  {/if}
+{/snippet}
+
+<div class="readout-wrap" bind:clientWidth={readoutW}>
 <div class="readout" data-density={tweaks.density} data-testid="readout-view">
   <div class="ro-card">
     <LatestReadCard
@@ -989,6 +1020,9 @@
   </div>
 
   <aside class="ro-side">
+    {#if promptsInRail && (pendingConsentToast || pendingHyrbrickaToast)}
+      <div class="rail-prompts">{@render prompts()}</div>
+    {/if}
     <RadioStatusPanel {competitionId} />
 
     {#if readoutFailed}
@@ -1094,26 +1128,7 @@
   {#each toasts as x (x.id)}
     <div class="toast" role="status" data-testid="toast">{x.msg}</div>
   {/each}
-{#if pendingConsentToast}
-  <ConsentConfirmationToast
-    competitorId={pendingConsentToast.competitorId}
-    competitorName={pendingConsentToast.competitorName}
-    className={pendingConsentToast.className}
-    onResolved={onConsentToastResolved}
-  />
-{/if}
-
-{#if pendingHyrbrickaToast}
-  <HyrbrickaToast
-    cardNumber={pendingHyrbrickaToast.cardNumber}
-    contactName={pendingHyrbrickaToast.contactName}
-    contactPhone={pendingHyrbrickaToast.contactPhone}
-    contactEmail={pendingHyrbrickaToast.contactEmail}
-    note={pendingHyrbrickaToast.note}
-    onReturn={onHyrbrickaReturn}
-    onDismiss={onHyrbrickaDismiss}
-  />
-{/if}
+  {#if !promptsInRail}{@render prompts()}{/if}
 </div>
 
 <EditCompetitorModal
@@ -1194,6 +1209,17 @@
     flex-direction: column;
     gap: 18px;
     min-width: 0;
+  }
+  /* At the top of the rail, and still in view when the page is scrolled down. */
+  .rail-prompts {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    /* The gap between two prompts hides the rail under it too. */
+    background: var(--bg);
   }
   .refetch-failed {
     display: flex;

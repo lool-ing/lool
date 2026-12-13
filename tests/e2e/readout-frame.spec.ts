@@ -6,7 +6,7 @@
 // failed load and counts what it sets, the reader status names its subject.
 import { test, expect } from '@playwright/test';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
-import { prepareReadoutFrame } from './helpers/readout.ts';
+import { prepareReadoutFrame, readoutSubscribed } from './helpers/readout.ts';
 import { mockMissingStarts, mockMissingStartsLoadError } from './helpers/missing-starts.ts';
 
 const ANNA = 7_524_126;
@@ -25,6 +25,56 @@ test('the consent and hire-card toasts stack without overlapping', async ({ page
   }
   await expect(page.getByRole('button', { name: 'Senare' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Markera återlämnad' })).toBeVisible();
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+// A laptop shows the history beside the read: the two prompts cover neither.
+// A phone stacks everything, and the prompts stay in view at the bottom.
+for (const [width, height] of [
+  [1366, 768],
+  [390, 844],
+] as const) {
+  test(`the consent and hire-card prompts leave the read and its history clear at ${width}×${height}`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await prepareReadoutFrame(page, request);
+    const prompts = [
+      page.getByTestId('consent-confirmation-toast'),
+      page.getByTestId('hyrbricka-toast'),
+    ];
+    for (const p of prompts) await expect(p).toBeInViewport({ ratio: 1 });
+    if (width < 1024) return;
+    const covered = [page.getByTestId('history-list'), page.getByTestId('latest-read')];
+    for (const p of prompts) {
+      const pb = (await p.boundingBox())!;
+      for (const c of covered) expect(overlaps(pb, (await c.boundingBox())!)).toBe(false);
+    }
+  });
+}
+
+// The operator may have scrolled down to the receipt when a prompt arrives.
+test('a prompt that arrives while the page is scrolled down is in view at 1366×768', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const { competitionId: id } = await seedCompetition(request, { controls: 4 });
+  const subscribed = readoutSubscribed(page);
+  await page.goto(`/competition/${id}/readout`);
+  await expect(page.getByTestId('readout-view')).toBeVisible();
+  await subscribed;
+  await simulateRead(request, id, ANNA, CODES);
+  await expect(page.getByTestId('card-number').first()).toHaveText(String(ANNA));
+  const content = page.locator('.content');
+  await content.evaluate((c) => (c.scrollTop = c.scrollHeight));
+  expect(await content.evaluate((c) => c.scrollTop)).toBeGreaterThan(200);
+  await simulateRead(request, id, CIA, CODES);
+  await expect(page.getByTestId('consent-confirmation-toast')).toBeInViewport({ ratio: 1 });
 });
 
 test('two notices and the consent toast show at once, without overlapping', async ({
