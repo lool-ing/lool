@@ -91,8 +91,10 @@ export function scheduleDailyRetention(
   let stopped = false;
 
   async function runOnce(): Promise<RetentionResult> {
-    const cutoffMs = now() - retentionDays * 86400000;
-    const cutoffDate = formatLocalDate(new Date(cutoffMs));
+    // Calendar days, not 24 h blocks: a DST change must not shift the cutoff.
+    const cutoff = new Date(now());
+    cutoff.setDate(cutoff.getDate() - retentionDays);
+    const cutoffDate = formatLocalDate(cutoff);
     // UPDATE competitors SET name='Anonymiserad', club=NULL, scrubbed_at_ms=now()
     //   WHERE scrubbed_at_ms IS NULL
     //     AND competition_id IN (SELECT id FROM competitions WHERE date < ?)
@@ -146,15 +148,17 @@ export function scheduleDailyRetention(
    * (SQLite lock contention, disk full) instead of waiting another 24h. */
   async function attempt(): Promise<void> {
     if (stopped) return;
+    // Anchor on the day the run began: one that crosses midnight must not skip a day.
+    const startedAt = now();
     try {
       await runOnce();
     } catch (e) {
       process.stderr.write(`[retention] failed: ${(e as Error).message}\n`);
-      timer = setTimeout(() => void attempt(), RETRY_MS);
+      if (!stopped) timer = setTimeout(() => void attempt(), RETRY_MS);
       return;
     }
     if (stopped) return;
-    timer = setTimeout(() => void attempt(), nextMidnightMs(now()) - now());
+    timer = setTimeout(() => void attempt(), nextMidnightMs(startedAt) - now());
   }
 
   // Start-up run, one tick later so the caller can still use runNow first.

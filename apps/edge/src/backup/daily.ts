@@ -123,15 +123,17 @@ export function scheduleDailyBackup(handle: DbHandle, opts: BackupOpts): BackupH
    * (disk full, permission glitch) instead of waiting another 24h. */
   async function attempt(): Promise<void> {
     if (stopped) return;
+    // Anchor on the day the run began: one that crosses midnight must not skip a day.
+    const startedAt = now();
     try {
       await runOnce();
     } catch (e) {
       process.stderr.write(`[backup] failed: ${(e as Error).message}\n`);
-      timer = setTimeout(() => void attempt(), RETRY_MS);
+      if (!stopped) timer = setTimeout(() => void attempt(), RETRY_MS);
       return;
     }
     if (stopped) return;
-    timer = setTimeout(() => void attempt(), nextMidnightMs(now()) - now());
+    timer = setTimeout(() => void attempt(), nextMidnightMs(startedAt) - now());
   }
 
   // The start-up run; runNow waits for it so the two never overlap.
