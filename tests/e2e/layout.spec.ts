@@ -558,22 +558,31 @@ test('the reset confirm fits the sidebar at 1366×768', async ({ page, request }
   expect(b.x + b.width).toBeLessThanOrEqual(side.x + side.width);
 });
 
-for (const [width, height] of [
-  [1366, 768],
-  [390, 844],
-] as const) {
-  test(`kontroll starts at the page padding, not inside a second one, at ${width}×${height}`, async ({
-    page,
-    request,
-  }) => {
-    await page.setViewportSize({ width, height });
-    const { competitionId } = await seedCompetition(request, { controls: 3 });
-    await page.goto(`/competition/${competitionId}/kontroll`);
-    const title = page.getByTestId('prerace-view').locator('h1');
-    await expect(title).toBeVisible({ timeout: 20_000 });
-    const inset = await page
-      .locator('.content')
-      .evaluate((e) => e.getBoundingClientRect().x + parseFloat(getComputedStyle(e).paddingLeft));
-    expect((await title.boundingBox())!.x).toBeCloseTo(inset, 0);
-  });
+// The shell pads the page once; a screen that pads itself again starts
+// further in than the others.
+const OWN_PADDING = [
+  { name: 'kontroll', path: (id: string) => `/competition/${id}/kontroll`, view: 'prerace-view' },
+  { name: 'anmälda', path: (id: string) => `/competition/${id}/runners`, view: 'runners-view' },
+];
+for (const screen of OWN_PADDING) {
+  for (const [width, height] of [
+    [1366, 768],
+    [390, 844],
+  ] as const) {
+    test(`${screen.name} starts at the page padding, not inside a second one, at ${width}×${height}`, async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const { competitionId } = await seedCompetition(request, { controls: 3 });
+      await pinActive(page, competitionId);
+      await page.goto(screen.path(competitionId));
+      const title = page.getByTestId(screen.view).locator('h1');
+      await expect(title).toBeVisible({ timeout: 20_000 });
+      const inset = await page
+        .locator('.content')
+        .evaluate((e) => e.getBoundingClientRect().x + parseFloat(getComputedStyle(e).paddingLeft));
+      expect((await title.boundingBox())!.x).toBeCloseTo(inset, 0);
+    });
+  }
 }

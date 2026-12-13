@@ -575,7 +575,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
-    padding: var(--space-md);
     max-width: 880px;
     min-width: 0;
   }
@@ -893,9 +892,6 @@
   }
   /* Mobile: tighten paddings + stack action buttons full-width */
   @media (max-width: 480px) {
-    .runners {
-      padding: var(--space-sm);
-    }
     .row {
       flex-direction: column;
       align-items: stretch;
