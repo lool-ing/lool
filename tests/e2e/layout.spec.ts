@@ -178,6 +178,75 @@ test('lottning preview and result beside the button, focus above it at 1366×768
   expect(await content.evaluate((c) => c.scrollTop)).toBe(top);
 });
 
+// A refusal says why Lotta did nothing and holds the fix "nedan" (below its
+// text): it sits at the end of a long form, so the press brings it into view.
+for (const [width, height] of [
+  [1366, 768],
+  [390, 844],
+] as const) {
+  test(`lottning refusal shows above the button after the press at ${width}×${height}`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const { competitionId } = await seedCompetition(request, { controls: 8, start: false });
+    await useDrawnStarts(request, competitionId);
+    await page.goto(`/competition/${competitionId}/lottning`);
+    await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
+    await expect(page.getByTestId('lottning-class-kind')).toContainText('inte bekräftad', {
+      timeout: 20_000,
+    });
+    // A pursuit needs a confirmed class kind: the edge refuses it.
+    await page.getByTestId('lottning-mode-select').selectOption('Pursuit');
+    await page.locator('.content').evaluate((c) => (c.scrollTop = 0));
+    await page.getByTestId('lottning-draw-btn').click();
+
+    const refusal = page.getByTestId('lottning-refusal');
+    await expect(refusal).toContainText('Bekräfta eller ändra den nedan');
+    await expect(refusal).toBeInViewport();
+    const text = (await refusal.locator('.err').boundingBox())!;
+    const bar = (await page.locator('.draw-btn-row').boundingBox())!;
+    expect(text.y + text.height).toBeLessThanOrEqual(bar.y);
+    // Its class-kind panel loads after it shows, and stays clear of the row
+    // too. (At 390 px the panel's table scrolls sideways to reach the button.)
+    const confirm = page.getByTestId('class-kind-confirm');
+    const top = await page.locator('.content').evaluate((c) => c.getBoundingClientRect().top);
+    await expect
+      .poll(async () => {
+        const c = (await confirm.boundingBox())!;
+        const b = (await page.locator('.draw-btn-row').boundingBox())!;
+        return c.y >= top && c.y + c.height <= b.y;
+      })
+      .toBe(true);
+  });
+}
+
+// Form text scrolling under the stuck button row never shows in the strip
+// between the row and the window's lower edge.
+test('lottning button row covers the strip below it at 1366×768', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const { competitionId } = await seedCompetition(request, { controls: 8, start: false });
+  await useDrawnStarts(request, competitionId);
+  await page.goto(`/competition/${competitionId}/lottning`);
+  await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
+  await expect(page.getByTestId('lottning-draw-btn')).toBeEnabled({ timeout: 20_000 });
+  const content = page.locator('.content');
+  const bar = page.locator('.draw-btn-row');
+  for (const top of [0, 200, 400]) {
+    await content.evaluate((c, t) => (c.scrollTop = t), top);
+    const b = (await bar.boundingBox())!;
+    const edge = await content.evaluate((c) => c.getBoundingClientRect().bottom);
+    expect(edge - (b.y + b.height), 'the row is stuck').toBeGreaterThan(0);
+    for (const y of [b.y + b.height + 1, edge - 1]) {
+      const under = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x!, y!)?.closest('.draw-btn-row') !== null,
+        [b.x + b.width / 2, y]
+      );
+      expect(under, `at y ${y}`).toBe(true);
+    }
+  }
+});
+
 // A numbered row in edit is wider than a phone or than the list beside the
 // form: the table scrolls, never the whole page.
 for (const width of [390, 1024]) {

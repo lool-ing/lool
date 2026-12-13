@@ -144,6 +144,8 @@
   let error: string | null = $state(null);
   /** A refused draw, with its confirm path (ADR-0011 rule 6). */
   let refusal: Refusal | null = $state(null);
+  let refusalEl: HTMLElement | undefined = $state();
+  let refusalH = $state(0);
   /** What the last draw did (ADR-0011 rule 1, "confirm after"). */
   let done: string | null = $state(null);
 
@@ -879,6 +881,14 @@
     row?.scrollIntoView({ block: 'center' });
   }
 
+  // A refusal sits at the end of a long form, far from the sticky button that
+  // was pressed: bring it, and the fix it holds, into view above the button
+  // (ADR-0011 rule 1). Its class-kind panel loads after it shows, so again as it grows.
+  $effect(() => {
+    void refusalH;
+    if (refusal !== null) refusalEl?.scrollIntoView({ block: 'nearest' });
+  });
+
   let barH = $state(0);
   // A field already inside the window but under the sticky button row is not
   // scrolled on focus by the browser; scroll-margin then lifts it clear. Only
@@ -1347,7 +1357,13 @@
     {/if}
 
     {#if refusal !== null}
-      <div class="refusal" role="alert" data-testid="lottning-refusal">
+      <div
+        class="refusal"
+        role="alert"
+        data-testid="lottning-refusal"
+        bind:this={refusalEl}
+        bind:clientHeight={refusalH}
+      >
         <p class="err">{refusalText}</p>
         {#if refusal.fix === 'class_kind' && selectedClassId}
           <ClassKindsPanel
@@ -1782,7 +1798,8 @@
   }
   /* A focused field scrolls clear of the sticky button row, which sticks
      above the shell's bottom padding (--space-lg on a laptop). */
-  .lottning-form :global(:is(input, select, textarea, button, a, summary)) {
+  .lottning-form :global(:is(input, select, textarea, button, a, summary)),
+  .refusal {
     scroll-margin-bottom: calc(var(--bar-h) + var(--space-lg) + var(--space-xs));
   }
   .draw-btn-row :global(:is(button, a)) {
@@ -1798,6 +1815,17 @@
     gap: var(--space-sm);
     margin-top: var(--space-xs);
     padding: var(--space-sm) 0;
+    background: var(--bg-elev);
+  }
+  /* Covers the shell's bottom padding under the stuck row, where form text
+     would otherwise scroll past; on the card's own padding when not stuck. */
+  .draw-btn-row::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: var(--space-lg);
     background: var(--bg-elev);
   }
   .draw-status {
