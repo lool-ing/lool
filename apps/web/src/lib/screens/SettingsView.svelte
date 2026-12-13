@@ -861,6 +861,7 @@
   }
   .live-form .radio-toggle {
     flex-direction: row;
+    justify-content: flex-start;
     align-items: center;
     gap: var(--space-sm);
     min-height: 44px;
@@ -873,14 +874,25 @@
   .live-form label {
     display: flex;
     flex-direction: column;
+    /* A label that wraps keeps its field in line with the others. */
+    justify-content: space-between;
     gap: 4px;
     flex: 1 1 200px;
+  }
+  /* As the Liveresultat fields above them. */
+  .live-form input:not([type='checkbox']) {
+    min-height: var(--hit);
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
   }
   .settings-view {
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
-    padding: var(--space-md);
     min-width: 0;
     max-width: 720px;
   }
