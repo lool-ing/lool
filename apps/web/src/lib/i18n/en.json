@@ -1610,7 +1610,7 @@
   "clocks.now": "Now: {{offset}}.",
   "clocks.agrees": "The clock agrees.",
   "clocks.off": "The clock is off. Press Set clock.",
-  "clocks.unknown": "Unknown whether the clock was set: the control did not confirm. Press Read clock to check again.",
+  "clocks.unknown": "Unknown whether the clock was set. Press Read clock to check again.",
   "clocks.readBack": "Read afterwards: {{offset}}.",
   "clocks.asleep": "The control does not answer. Wake it with a card, lay it on the reader and try again.",
   "clocks.noReader": "No reader is connected. Connect the reader and try again.",

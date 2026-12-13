@@ -13,8 +13,9 @@
 // competition clock (ADR-0009), not this computer's zone.
 //
 // Errors: 404 competition_not_found, 503 no_reader, 503 station_asleep
-// (wake the control with a card), 500 clock_failed. A write the station never
-// confirms is recorded and answered with outcome 'unknown', never as set.
+// (wake the control with a card), 500 clock_failed. A set that fails after
+// the first read (the write unconfirmed, or confirmed but not read back) is
+// recorded and answered with outcome 'unknown', never as set.
 // reader_mode_unknown: the reader may still forward to the control; card
 // reads need a reconnect.
 
@@ -102,9 +103,12 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                 setCoupledStationTime(station, new Date(Date.now() + shiftMs))
               );
             } catch (err) {
-              if (!(err instanceof ClockWriteUnknownError)) throw err;
+              // Asleep: nothing was written. Any other failure may come after
+              // the write (a lost reply, a failed read-back): never "set".
+              if (err instanceof CoupledStationAsleepError) throw err;
+              app.log.warn({ err, competitionId: id }, 'station clock set unconfirmed');
               outcome = 'unknown';
-              after = err.readBack;
+              after = err instanceof ClockWriteUnknownError ? err.readBack : undefined;
             }
             payload = {
               event_type: 'station_clock_set',

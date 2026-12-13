@@ -29,6 +29,8 @@ class MockControl {
   fail = new Set<number>();
   /** Fail only SET_MS direct (the reader is left forwarding). */
   failDirect = false;
+  /** Answer SET_TIME, then drop every read: a write confirmed, never read back. */
+  silentAfterSet = false;
   sendMessage(message: SiMessageWithoutMode): Promise<number[][]> {
     const { command, parameters } = message;
     if (this.fail.has(command)) return Promise.reject(new Error('timed out (mock)'));
@@ -40,6 +42,7 @@ class MockControl {
     }
     if (command === proto.cmd.SET_TIME) {
       this.skew = arr2date(parameters)!.getTime() - Date.now();
+      if (this.silentAfterSet) this.fail.add(proto.cmd.GET_TIME);
     }
     if (command === proto.cmd.GET_TIME || command === proto.cmd.SET_TIME) {
       return Promise.resolve([
@@ -137,6 +140,17 @@ describe('station clock', () => {
     assert.equal(payload.outcome, 'unknown');
   });
 
+  test('a write confirmed but not read back is unknown, with the offset before', async () => {
+    control.silentAfterSet = true;
+    const res = await post('set');
+    assert.equal(res.statusCode, 200);
+    const body = res.json();
+    assert.equal(body.outcome, 'unknown');
+    assert.equal(body.offset_ms, null);
+    near(body.offset_before_ms, -HOUR);
+    assert.equal(logged().length, 1);
+  });
+
   test('asleep: 503, nothing recorded', async () => {
     control.fail.add(proto.cmd.GET_TIME);
     const res = await post('check');
@@ -171,5 +185,13 @@ describe('station clock', () => {
       ['station_clock_checked', 'station_clock_set']
     );
     assert.equal(typeof entries[1].at_ms, 'number');
+  });
+
+  test('the projection and results read a log with these events', async () => {
+    await post('check');
+    await post('set');
+    assert.doesNotThrow(() => app.projectionStore.recomputeNow(id));
+    const res = await app.inject({ method: 'GET', url: `/api/competitions/${id}/results` });
+    assert.equal(res.statusCode, 200);
   });
 });

@@ -1610,7 +1610,7 @@
   "clocks.now": "Nu: {{offset}}.",
   "clocks.agrees": "Klockan stämmer.",
   "clocks.off": "Klockan går fel. Tryck Ställ klockan.",
-  "clocks.unknown": "Okänt om klockan ställdes: kontrollen bekräftade inte. Tryck Läs klockan för att kontrollera igen.",
+  "clocks.unknown": "Okänt om klockan ställdes. Tryck Läs klockan för att kontrollera igen.",
   "clocks.readBack": "Lästes efteråt: {{offset}}.",
   "clocks.asleep": "Kontrollen svarar inte. Väck den med en bricka, lägg den på läsaren och försök igen.",
   "clocks.noReader": "Ingen läsare är ansluten. Anslut läsaren och försök igen.",
