@@ -563,6 +563,11 @@ test('the reset confirm fits the sidebar at 1366×768', async ({ page, request }
 const OWN_PADDING = [
   { name: 'kontroll', path: (id: string) => `/competition/${id}/kontroll`, view: 'prerace-view' },
   { name: 'anmälda', path: (id: string) => `/competition/${id}/runners`, view: 'runners-view' },
+  {
+    name: 'tävlingsinfo',
+    path: (id: string) => `/competition/${id}/info`,
+    view: 'competition-info',
+  },
 ];
 for (const screen of OWN_PADDING) {
   for (const [width, height] of [
