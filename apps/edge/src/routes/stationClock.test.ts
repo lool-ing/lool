@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { buildServer } from '../server.ts';
 import { openDatabase, type DbHandle } from '../db/index.ts';
 import { ensureNodeId } from '../db/node-id.ts';
-import { competitions, events } from '../db/schema.ts';
+import { competitions, controls, courseControls, courses, events } from '../db/schema.ts';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { proto, arr2date, date2arr } from '@lool-ing/sportident';
@@ -120,7 +120,7 @@ describe('station clock', () => {
     handle.db.$client.close();
   });
 
-  const post = (action: 'check' | 'set') =>
+  const post = (action: 'check' | 'set' | 'probe') =>
     app.inject({ method: 'POST', url: `/api/competitions/${id}/station-clock/${action}` });
   const logged = () => handle.db.select().from(events).all();
   const near = (actual: number | null, expected: number) =>
@@ -271,6 +271,39 @@ describe('station clock', () => {
     );
     assert.equal(typeof entries[1].at_ms, 'number');
     assert.equal(res.json().clock_offset_min, localMin + 60);
+  });
+
+  test('GET lists the codes on the courses, each once, in order', async () => {
+    const db = handle.db;
+    const ctrl = (code: number) => {
+      const cid = crypto.randomUUID();
+      db.insert(controls).values({ id: cid, competitionId: id, code }).run();
+      return cid;
+    };
+    const [c45, c31, c33] = [ctrl(45), ctrl(31), ctrl(33)];
+    for (const [name, list] of [
+      ['A', [c45, c31]],
+      ['B', [c31, c33]],
+    ] as const) {
+      const courseId = crypto.randomUUID();
+      db.insert(courses).values({ id: courseId, competitionId: id, name }).run();
+      list.forEach((controlId, orderIdx) =>
+        db
+          .insert(courseControls)
+          .values({ id: crypto.randomUUID(), courseId, controlId, orderIdx })
+          .run()
+      );
+    }
+    const res = await app.inject({ method: 'GET', url: `/api/competitions/${id}/station-clock` });
+    assert.deepEqual(res.json().course_controls, [31, 33, 45]);
+  });
+
+  test('probe: which control lies on the reader, recorded nowhere', async () => {
+    const res = await post('probe');
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json().station_code, CODE);
+    near(res.json().offset_ms, -HOUR);
+    assert.equal(logged().length, 0);
   });
 
   test('GET for a competition that does not exist: 404', async () => {

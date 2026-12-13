@@ -6,8 +6,12 @@
 //   POST /api/competitions/:id/station-clock/check  read its code and clock
 //   POST /api/competitions/:id/station-clock/set    set it to the competition
 //                                                   clock, read it back
-//   GET  /api/competitions/:id/station-clock        every check and set, and
-//                                                   the competition clock now
+//   POST /api/competitions/:id/station-clock/probe  which control lies on the
+//                                                   reader and its offset;
+//                                                   recorded nowhere
+//   GET  /api/competitions/:id/station-clock        every check and set, the
+//                                                   competition clock now and
+//                                                   the codes on the courses
 //
 // Each check and set is an event (station_clock_checked / station_clock_set,
 // ADR-0003), so it is evidence afterwards. Offsets are against the
@@ -32,7 +36,14 @@ import {
   type StationTime,
 } from '@lool-ing/sportident';
 
-import { competitions, events, type EventPayload } from '../db/schema.ts';
+import {
+  competitions,
+  controls,
+  courseControls,
+  courses,
+  events,
+  type EventPayload,
+} from '../db/schema.ts';
 import { insertEvent } from '../si/eventInserter.ts';
 import { competitionClockOffsetMin } from '../time/competitionClock.ts';
 
@@ -79,13 +90,22 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       .where(and(eq(events.competitionId, req.params.id), inArray(events.eventType, [...TYPES])))
       .orderBy(asc(events.eventTimeMs), asc(events.localSeq))
       .all();
+    const codes = app.loolDb.db
+      .selectDistinct({ code: controls.code })
+      .from(courseControls)
+      .innerJoin(courses, eq(courseControls.courseId, courses.id))
+      .innerJoin(controls, eq(courseControls.controlId, controls.id))
+      .where(eq(courses.competitionId, req.params.id))
+      .orderBy(asc(controls.code))
+      .all();
     return {
       clock_offset_min: clockOffsetMin,
+      course_controls: codes.map((c) => c.code),
       entries: rows.map((r) => ({ ...r.payload, at_ms: r.at })),
     };
   });
 
-  for (const action of ['check', 'set'] as const) {
+  for (const action of ['check', 'set', 'probe'] as const) {
     app.post<{ Params: { id: string } }>(
       `/api/competitions/:id/station-clock/${action}`,
       async (req, reply) => {
@@ -128,7 +148,16 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
             } catch (err) {
               // A station that answers with a clock that cannot be read
               // (never set, an impossible date) can still be set.
-              if (action === 'check' || err instanceof CoupledStationAsleepError) throw err;
+              if (action !== 'set' || err instanceof CoupledStationAsleepError) throw err;
+            }
+            // Waiting for a set control to be taken away: not a check.
+            if (action === 'probe') {
+              return {
+                station_code: before!.stationCode,
+                offset_ms: off(before!),
+                uncertainty_ms: before!.uncertaintyMs,
+                reader_mode_unknown: readerModeUnknown,
+              };
             }
             if (action === 'check') {
               payload = {

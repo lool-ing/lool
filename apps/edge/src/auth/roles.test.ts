@@ -115,6 +115,7 @@ describe('event code roles', () => {
     ['POST', `${C}/unread-dns`],
     ['POST', `${C}/station-clock/check`],
     ['POST', `${C}/station-clock/set`],
+    ['POST', `${C}/station-clock/probe`],
     ['POST', `${C}/eventor/push-results`],
     ['PATCH', `${C}/liveresultat/credentials`, { liveresultat_id: '1', liveresultat_pwd: 'x' }],
     ['PATCH', C, { name: 'Ny' }],
