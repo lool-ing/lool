@@ -303,16 +303,57 @@ describe('scheduleDailyBackup', () => {
   });
 
   test('a start with no backup of the day makes one without waiting for midnight', async () => {
+    ctx.handle.sqlite
+      .prepare(
+        `INSERT INTO competitions (id, name, date, created_at_ms) VALUES ('c', 'C', '2026-05-01', 0)`
+      )
+      .run();
     const clock = { now: (): number => new Date(2026, 4, 15, 14, 30).getTime() };
     const backup = scheduleDailyBackup(ctx.handle, { backupDir: ctx.backupDir, testClock: clock });
     try {
       const dest = path.join(ctx.backupDir, 'lool.db.bak-2026-05-15');
+      // The file exists before the copy is done, so wait until it holds the row.
+      let found: unknown;
       const deadline = Date.now() + 2000;
-      while (!existsSync(dest) && Date.now() < deadline)
+      while (!found && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 10));
-      assert.ok(existsSync(dest), 'backup written at start');
+        if (!existsSync(dest)) continue;
+        const snap = new Database(dest, { readonly: true });
+        try {
+          found = snap.prepare(`SELECT id FROM competitions WHERE id = 'c'`).get();
+        } catch {
+          /* snapshot still being written */
+        } finally {
+          snap.close();
+        }
+      }
+      assert.ok(found, 'snapshot written at start holds the seeded competition');
     } finally {
       backup.stop();
+    }
+  });
+
+  test('stop() during a failing start-up run leaves no retry armed', async () => {
+    let calls = 0;
+    let rejectBackup!: (e: Error) => void;
+    ctx.handle.sqlite.backup = (() => {
+      calls += 1;
+      return new Promise((_, reject) => (rejectBackup = reject));
+    }) as typeof ctx.handle.sqlite.backup;
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const backup = scheduleDailyBackup(ctx.handle, { backupDir: ctx.backupDir });
+    try {
+      mock.timers.tick(0);
+      for (let i = 0; i < 5; i++) await new Promise<void>((r) => setImmediate(r));
+      assert.equal(calls, 1, 'start-up run began');
+      backup.stop();
+      const armed = mock.method(globalThis, 'setTimeout');
+      rejectBackup(new Error('simulated failure after stop'));
+      for (let i = 0; i < 5; i++) await new Promise<void>((r) => setImmediate(r));
+      assert.equal(armed.mock.callCount(), 0, 'no timer armed after stop()');
+    } finally {
+      backup.stop();
+      mock.timers.reset();
     }
   });
 
