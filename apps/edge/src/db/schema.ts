@@ -370,6 +370,28 @@ export type EventPayload =
       error?: string;
     }
   | {
+      // A control's clock read through the reader (routes/stationClock.ts).
+      // offset_ms: the station minus the competition clock (ADR-0009) at
+      // clock_offset_min, good to ± uncertainty_ms. No projection effect.
+      event_type: 'station_clock_checked';
+      station_code: number;
+      offset_ms: number;
+      uncertainty_ms: number;
+      clock_offset_min: number;
+    }
+  | {
+      // A control's clock set to the competition clock: read, write, read
+      // back. outcome 'unknown': the station never confirmed the write;
+      // offset_ms is then the clock read afterwards, or null.
+      event_type: 'station_clock_set';
+      station_code: number;
+      offset_before_ms: number;
+      offset_ms: number | null;
+      uncertainty_ms: number | null;
+      outcome: 'set' | 'unknown';
+      clock_offset_min: number;
+    }
+  | {
       // Evidence hold on the competition's personal data (ADR-0006),
       // PUT /api/competitions/:id/retention-hold. Released by hand.
       event_type: 'retention_hold_set';
