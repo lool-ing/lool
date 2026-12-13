@@ -39,7 +39,7 @@ describe('Sidebar groups', () => {
   it('puts every entry under the heading for when it is needed', () => {
     expect(group('before')).toMatchObject({
       heading: 'Före loppet',
-      items: ['Tävlingsinfo', 'Anmälda', 'Lottning', 'Kontroll'],
+      items: ['Tävlingsinfo', 'Anmälda', 'Lottning', 'Kontroll', 'Ställ klockor'],
     });
     expect(group('during')).toMatchObject({
       heading: 'Under loppet',

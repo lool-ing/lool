@@ -34,6 +34,7 @@ import {
 } from './helpers/walkup.ts';
 import { prepareEventor, prepareEventorNoKey } from './helpers/eventor.ts';
 import { prepareKvar, prepareKvarAsleep, prepareKvarError } from './helpers/kvar.ts';
+import { prepareClocks, prepareClocksAsleep } from './helpers/clocks.ts';
 import { prepareHome, prepareHomeDelete, prepareHomeError } from './helpers/home.ts';
 import { prepareImport } from './helpers/import.ts';
 import { prepareSettings } from './helpers/settings.ts';
@@ -381,6 +382,13 @@ function screensFor({ id, regId, kvId, imId, exId }: Ids, request: APIRequestCon
       `/competition/${kvId}/kvar-i-skogen`,
       (p) => p.getByTestId('kvariskov-view'),
       prepareKvarError,
+    ],
+    ['clocks', `/competition/${id}/klockor`, (p) => p.getByTestId('clocks-view'), prepareClocks],
+    [
+      'clocks asleep',
+      `/competition/${id}/klockor`,
+      (p) => p.getByTestId('clocks-view'),
+      prepareClocksAsleep,
     ],
     [
       'settings',

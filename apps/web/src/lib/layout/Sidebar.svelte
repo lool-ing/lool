@@ -129,6 +129,15 @@
       {#snippet icon()}<Icon name="check" />{/snippet}
       {t('nav.prerace')}
     </NavItem>
+
+    <NavItem
+      active={route === 'klockor'}
+      disabled={compScopedDisabled}
+      onclick={() => onNavigate?.('klockor')}
+    >
+      {#snippet icon()}<Icon name="clock" />{/snippet}
+      {t('nav.klockor')}
+    </NavItem>
   </div>
 
   <div role="group" aria-labelledby="nav-during" data-testid="nav-group-during">

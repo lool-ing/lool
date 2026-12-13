@@ -1882,6 +1882,41 @@ export function postCheckunitSnapshot(
 }
 
 // ---------------------------------------------------------------------------
+// Control clocks (edge routes/stationClock.ts)
+// ---------------------------------------------------------------------------
+
+/** A check or set of a control's clock. Offsets are the station minus the
+ * competition clock at `clock_offset_min`; `at_ms` is when it was recorded. */
+export type StationClockEntry = {
+  station_code: number;
+  offset_ms: number | null;
+  uncertainty_ms: number | null;
+  clock_offset_min: number;
+  at_ms: number;
+} & (
+  | { event_type: 'station_clock_checked' }
+  | { event_type: 'station_clock_set'; offset_before_ms: number; outcome: 'set' | 'unknown' }
+);
+
+export function listStationClocks(
+  competitionId: string
+): Promise<{ entries: StationClockEntry[] }> {
+  return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock`);
+}
+
+/** Read (check) or set the clock of the control lying on the reader.
+ * `reader_mode_unknown`: the reader may still forward to the control. */
+export function postStationClock(
+  competitionId: string,
+  action: 'check' | 'set'
+): Promise<StationClockEntry & { reader_mode_unknown: boolean }> {
+  return apiFetch(
+    `/api/competitions/${encodeURIComponent(competitionId)}/station-clock/${action}`,
+    { method: 'POST', body: {} }
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Event codes — admin surface
 // ---------------------------------------------------------------------------
 
