@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OrganisationList iofVersion="3.0" createTime="2026-05-16T20:00:00Z" creator="lool-test"
+                  xmlns="http://www.orienteering.org/datastandard/3.0">
+  <Organisation type="Club" modifyTime="2026-03-16T08:25:36Z">
+    <Id type="Sweden">637</Id>
+    <Name>Norra Skogsby OK</Name>
+    <ShortName>NSK</ShortName>
+    <MediaName>Norra Skogsby</MediaName>
+    <ParentOrganisationId>8</ParentOrganisationId>
+  </Organisation>
+  <Organisation type="Club" modifyTime="2026-02-01T10:00:00Z">
+    <Id type="Sweden">320</Id>
+    <Name>Aspvik OK</Name>
+    <ShortName>AOK</ShortName>
+  </Organisation>
+  <Organisation type="OrganisationGroup" modifyTime="2025-12-01T10:00:00Z">
+    <Id type="Sweden">8</Id>
+    <Name>Östmarks OF</Name>
+  </Organisation>
+</OrganisationList>

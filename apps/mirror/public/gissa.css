@@ -1,0 +1,198 @@
+/* Authored for lool. Not ported from upstream. */
+
+:root {
+  --measure: 34rem;
+}
+
+body {
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.competition {
+  margin: 0.15rem 0 0;
+  color: var(--head-muted);
+  font-weight: 600;
+}
+
+main {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 1.25rem 1rem 1rem;
+}
+
+.lead {
+  margin-top: 0;
+  font-family: var(--display);
+  font-size: 1.3rem;
+  line-height: 1.35;
+}
+
+.note,
+.hint {
+  color: var(--muted);
+}
+
+.hint {
+  margin-top: 0.35rem;
+  font-size: 1rem;
+}
+
+label[for] {
+  display: block;
+  margin-top: 1.5rem;
+  font-weight: 700;
+}
+
+input[type='search'],
+#guess {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  caret-color: var(--act);
+}
+
+input[type='search']:focus,
+#guess:focus {
+  border-color: var(--head);
+}
+
+#guess {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  max-height: 55vh;
+  overflow-y: auto;
+  margin-top: 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  scrollbar-color: var(--line) transparent;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0 0.5rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+legend {
+  padding: 0.75rem 0.25rem 0.25rem;
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 650;
+  color: var(--head);
+}
+
+.entrant {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  min-height: 48px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.entrant:has(input:checked) {
+  background: var(--win);
+  font-weight: 700;
+}
+
+.entrant input {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: 0;
+  accent-color: var(--act);
+}
+
+.entrant small {
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+button {
+  width: 100%;
+  min-height: 56px;
+  margin-top: 1.5rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--act);
+  color: #fff;
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: var(--muted);
+  cursor: progress;
+}
+
+#status:not(:empty),
+#result:not(:empty) {
+  padding: 0.85rem 1rem;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+#result.ok {
+  border-color: var(--head);
+  background: var(--win);
+  font-weight: 600;
+}
+
+#result.err {
+  border-color: var(--worst-ink);
+  background: var(--worst);
+}
+
+.sent h2 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.3rem;
+}
+
+.sent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sent li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The pig runner, when it is Christmas. */
+.art {
+  float: right;
+  width: 7.5rem;
+  height: 7.5rem;
+  margin: -0.5rem -0.25rem 0.25rem 0.5rem;
+}
+
+#result .pig {
+  float: right;
+  width: 5rem;
+  height: 5rem;
+  margin: -0.5rem -0.5rem 0 0.5rem;
+}
+
+#result.ok::after {
+  content: '';
+  display: block;
+  clear: both;
+}

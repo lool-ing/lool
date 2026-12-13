@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- Authored for lool. Not ported from upstream. -->
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gissa din tid</title>
+    <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/site.css?v=1211e" />
+    <link rel="stylesheet" href="/gissa.css?v=1211e" />
+    <script type="module" src="/gissa.js?v=1211e"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <span id="logo" class="logo"></span>
+      <div>
+        <h1>Gissa din tid</h1>
+        <p id="competition" class="competition"></p>
+      </div>
+    </header>
+    <main>
+      <img id="art" class="art" alt="" hidden />
+      <p class="lead">
+        Hur lång tid tror du att du springer? Den som kommer närmast sin gissning vinner klassen.
+      </p>
+      <p class="note">
+        Gissningen här är ett förslag. Den blir bindande först när du sätter i din pinne vid disken
+        före start och bekräftar den där.
+      </p>
+      <p id="status" role="status">Läser anmälningslistan …</p>
+
+      <form id="form" hidden novalidate>
+        <label for="search">Sök ditt namn</label>
+        <input id="search" type="search" autocomplete="off" />
+        <div id="list" class="list"></div>
+
+        <label id="guess-label" for="guess">Din gissade tid</label>
+        <input id="guess" inputmode="decimal" autocomplete="off" placeholder="till exempel 32,00" />
+        <p id="guess-hint" class="hint">
+          Hela minuter (32) eller minuter och sekunder (32,00 eller 32:00). Över en timme: 1,05,00.
+        </p>
+
+        <button id="send" type="submit">Skicka gissningen</button>
+        <p id="result" role="alert"></p>
+      </form>
+
+      <section id="sent-box" class="sent" hidden>
+        <h2>Sparat från den här telefonen</h2>
+        <ul id="sent"></ul>
+        <p class="note">Gissa för fler i familjen: välj nästa namn i listan ovan.</p>
+      </section>
+    </main>
+    <footer class="foot">
+      <a href="/">Till resultaten</a>
+      <p class="powered">
+        Powered by
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="-29 -46 359 152"
+          role="img"
+          aria-label="⅃ooL"
+        >
+          <g fill="currentColor">
+            <path
+              d="M53,-31.0V91.0H-13.6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="18"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            ></path>
+            <path
+              fill-rule="evenodd"
+              d="M74.0,64a36.0,36.0 0 1,0 72.0,0a36.0,36.0 0 1,0 -72.0,0zM91.0,64a19.0,19.0 0 1,1 38.0,0a19.0,19.0 0 1,1 -38.0,0z"
+            ></path>
+            <path
+              fill-rule="evenodd"
+              d="M111.8,30.2L91.5,10.3L85.9,-12.0L86.1,11.9L74.7,53.2zM98.3,28.0L85.7,35.8L90.1,19.8z"
+            ></path>
+            <ellipse cx="113" cy="58" rx="7" ry="10"></ellipse>
+            <path
+              fill-rule="evenodd"
+              d="M156.0,64a36.0,36.0 0 1,0 72.0,0a36.0,36.0 0 1,0 -72.0,0zM173.0,64a19.0,19.0 0 1,1 38.0,0a19.0,19.0 0 1,1 -38.0,0z"
+            ></path>
+            <path
+              fill-rule="evenodd"
+              d="M190.2,30.2L210.5,10.3L216.1,-12.0L215.9,11.9L227.3,53.2zM203.7,28.0L216.3,35.8L211.9,19.8z"
+            ></path>
+            <ellipse cx="189" cy="58" rx="7" ry="10"></ellipse>
+            <path
+              d="M249,-31.0V91.0H315.6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="18"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            ></path>
+            <circle cx="26.0" cy="64.0" r="11"></circle>
+            <circle cx="276.0" cy="64.0" r="11"></circle>
+          </g>
+        </svg>
+      </p>
+    </footer>
+  </body>
+</html>

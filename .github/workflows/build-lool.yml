@@ -1,0 +1,38 @@
+# Manual workflow: build the LooL tarball and run install-smoke against it.
+# Triggers ONLY on workflow_dispatch — tarballs go to a
+# known operator set (the maintainer and one club). A release-triggered publish with
+# provenance signing comes when the audience widens.
+#
+
+name: build-lool
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enable Corepack (pins pnpm from package.json packageManager)
+        run: corepack enable && corepack prepare --activate
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+      - name: Build tarball
+        run: bash scripts/build-lool.sh
+      - name: Run install-smoke against the built tarball
+        run: bash apps/edge/scripts/install-smoke.sh dist/lool-*.tgz
+      - name: Run layout regression test
+        run: pnpm test:install
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lool-tarball
+          path: dist/lool-*.tgz

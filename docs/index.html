@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LooL – tävlingssystem för orientering</title>
+  <meta name="description" content="LooL är ett tävlingssystem för orientering med öppen källkod. En dator vid målet läser SI-brickorna utan internet, alla andra skärmar är webbläsare, och det kan köras bredvid MeOS." />
+  <link rel="icon" type="image/svg+xml" href="brand/lool-favicon-32.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:title" content="LooL – tävlingssystem för orientering" />
+  <meta property="og:description" content="LooL är ett tävlingssystem för orientering med öppen källkod. En dator vid målet läser SI-brickorna utan internet, alla andra skärmar är webbläsare, och det kan köras bredvid MeOS." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Hoppa till innehållet</a>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./"><img src="brand/lool-wordmark-forest.svg" alt="LooL" width="94" height="40" /></a>
+      <nav aria-label="Huvudmeny">
+        <a href="#kontroll">Så kontrollerar vi</a>
+        <a href="#dagen">Tävlingsdagen</a>
+        <a href="#om">Vem bygger</a>
+        <a href="under-huven/">Under huven</a>
+        <a href="app/">Prova demon</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div>
+          <h1>Tävlingssystem för orientering, från banfil till Eventor.</h1>
+          <p class="lead">En dator vid målet läser SI-brickorna och klarar sig utan internet. Sekretariatet, speakern och starten arbetar i webbläsaren.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="app/">Prova demon</a>
+            <a class="btn" href="speaker-demo/">Speakerdemon</a>
+          </div>
+          <p class="demo-note">Demon är hela appen på en påhittad tävlingsdag, speakerdemon samma dag på speakerns skärm. Du kan inte ändra något.</p>
+          <p class="status">LooL har ännu inte varit huvudsystem på en tävling och är inte godkänt av SOFT för sanktionerade tävlingar. Prova det på en träning, med MeOS kvar som huvudsystem.</p>
+          <p class="byline">Byggt av Jonas Hagberg, certifierad IT-arkitekt. Bakom finns <span data-adr-count>20</span> nedskrivna arkitekturbeslut och över 2&nbsp;400 automatiska tester.</p>
+        </div>
+
+        <ol class="timeline" aria-label="Tävlingen från veckan före till resultatet">
+          <li><div class="row"><span class="when">Veckan före</span><a href="#veckan-fore">Banorna in, anmälningarna från Eventor</a></div></li>
+          <li><div class="row"><span class="when">Dagarna före</span><a href="#dagarna-fore">Lottning, startlistan upp på Eventor</a></div></li>
+          <li><div class="row"><span class="when mono">10:00</span><a href="#forsta-start">Tävlingsdagen: första start</a></div></li>
+          <li class="now">
+            <div class="row"><span class="when mono">10:38</span><a href="#avlasning">Första målgång: avläsning och kvitto</a></div>
+            <div class="readout">
+              <div class="head"><span class="mono">Bricka 2078451</span><span>Erik Lindqvist</span></div>
+              <div class="result"><span class="mono">38:11</span><span class="tag tag-ok">OK</span></div>
+              <ol class="punches mono">
+                <li><b>31</b><span>6:12</span></li>
+                <li><b>45</b><span>13:40</span></li>
+                <li><b>52</b><span>21:05</span></li>
+                <li><b>38</b><span>30:47</span></li>
+                <li><b>M</b><span>38:11</span></li>
+              </ol>
+            </div>
+          </li>
+          <li><div class="row"><span class="when mono">13:30</span><a href="#kvar-i-skogen">Vem är kvar i skogen?</a></div></li>
+          <li><div class="row"><span class="when">Efteråt</span><a href="#efter">Resultatet till Eventor</a></div></li>
+        </ol>
+      </section>
+
+      <section id="rattelse" class="section major">
+        <h2>En starttid blev fel</h2>
+        <div class="split">
+          <div>
+            <p>En löpare har fått fel starttid. Du rättar tiden i sekretariatet, och LooL räknar om resultatet. Både den gamla och den nya tiden sparas, med när rättelsen gjordes och från vilken dator. Blev rättelsen också fel kan du ångra den, så länge ingen har ändrat löparens starttid igen.</p>
+            <p>Så fungerar hela LooL. Varje avläsning och rättelse sparas som en händelse som aldrig skrivs över, och resultaten räknas fram ur händelserna. Hittar vi ett fel i resultatberäkningen rättar vi koden och räknar om tävlingen.</p>
+            <p class="tech"><span class="tech-label">Tekniskt:</span> event sourcing med en append-only-logg, där databasen vägrar ändra eller radera en sparad händelse. Resultaten räknas fram av en ren, deterministisk funktion: samma logg ger alltid samma resultat, i vilken ordning händelserna än kommer, och testerna visar det. En radiostämpling som hörs två gånger sparas en gång, för den är idempotent.</p>
+            <div class="actions">
+              <a class="btn" href="under-huven/#flodet">Från stämpling till resultat</a>
+            </div>
+          </div>
+          <div class="split-aside">
+            <ol class="log mono" aria-label="Händelser i loggen">
+              <li><span>0412</span><span>19:47:03</span><span>Erik Lindqvist lottad, start 10:02:00</span></li>
+              <li><span>1042</span><span>10:41:15</span><span>Starttid rättad till 10:00:00 från sekretariatets dator</span></li>
+            </ol>
+            <div class="result-row"><span>Erik Lindqvist, H21</span><span class="mono">38:11</span><span class="tag tag-ok">OK</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="kontroll" class="section major">
+        <h2 aria-label="Så kontrollerar vi LooL">Så kontrollerar vi <span class="lool"><span class="l-flip">L</span>ooL</span></h2>
+        <h3 class="sub">Riktiga tävlingar som facit</h3>
+        <p>Vi har spelat upp två avgjorda tävlingsdagar i LooL, avläsning för avläsning, och jämfört med den officiella resultatlistan. Dag 1 gav samma resultat för alla 634 löpare och dag 2 för 608 av 609. Löparen som skilde saknade starttid, och LooL varnade för det. Tävlingarnas data stannar privat.</p>
+        <h3 class="sub">SOFT:s regelverk</h3>
+        <p>Vi har gått igenom SOFT:s regelverk och bedömt 75 punkter som ett tävlingsprogram behöver stödja. En punkt räknas som uppfylld bara om den pekar på ett test, och bygget stoppas om testet saknas. Så här ser det ut i dag:</p>
+        <div class="tally">
+          <div class="ok"><b class="mono">36</b>uppfyllda</div>
+          <div class="part"><b class="mono">20</b>delvis</div>
+          <div class="missing"><b class="mono">14</b>saknas</div>
+          <div class="na"><b class="mono">5</b>ej tillämpliga</div>
+        </div>
+        <p><strong>LooL är inte godkänt av SOFT.</strong> På en sanktionerad tävling ska ett godkänt tidtagningsprogram användas (TR 7.1.2), så LooL kan i dag inte vara huvudsystem där. Kör det i stället bredvid MeOS, till exempel på en träning.</p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/lool-ing/lool/blob/main/docs/compliance/soft-regelverk-2026.md">Hela regelmatrisen</a>
+        </div>
+        <h3 class="sub">Nedskrivna beslut</h3>
+        <p>Varje större vägval är nedskrivet som ett arkitekturbeslut med skäl och förkastade alternativ, <span data-adr-count>20</span> hittills. Fyra av dem:</p>
+        <ul class="decisions">
+          <li>
+            <h3>Lokalt först</h3>
+            <p>Servern vid målet läser brickorna, sparar händelserna och klarar sig utan internet. Övriga skärmar är webbläsare i det lokala nätet.</p>
+            <a href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0002-local-first-edge-server.md">Läs beslutet <span class="mono">ADR-0002</span></a>
+          </li>
+          <li>
+            <h3>Öppna format</h3>
+            <p>Banor, anmälningar, startlistor och resultat byts som IOF XML 3.0, med Eventor, liveresultat och MeOS. Därför kan LooL köras bredvid MeOS.</p>
+            <a href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0005-open-formats-and-protocols.md">Läs beslutet <span class="mono">ADR-0005</span></a>
+          </li>
+          <li>
+            <h3>Personuppgifter</h3>
+            <p>Namn och födelseår tas bort 30 dagar efter tävlingen, om inte en protest kräver att de sparas längre. Bricknummer och resultat finns kvar.</p>
+            <a href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0006-personal-data.md">Läs beslutet <span class="mono">ADR-0006</span></a>
+          </li>
+          <li>
+            <h3>Enkla, tydliga skärmar</h3>
+            <p>Du ser alltid vad som ska hända och vad som hände. Text och knappar är stora nog för solljus och för den som inte ser så bra.</p>
+            <a href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0011-simple-clear-screens.md">Läs beslutet <span class="mono">ADR-0011</span></a>
+          </li>
+        </ul>
+        <div class="actions">
+          <a class="btn" href="under-huven/">Mer under huven</a>
+          <a class="btn" href="under-huven/#beslut"><span>Alla <span data-adr-count>20</span> beslut</span></a>
+        </div>
+      </section>
+
+      <section id="dagen" class="steps">
+        <h2 aria-label="LooL följer hela tävlingen"><span class="lool"><span class="l-flip">L</span>ooL</span> följer hela tävlingen</h2>
+        <p class="intro">Det mesta görs dagarna före, med internet. På tävlingsdagen klarar sig LooL utan. Klockslagen är ett exempel på en lördag.</p>
+
+        <div class="phase" id="veckan-fore">
+          <h3>Veckan före</h3>
+          <p>När anmälan har stängt. Hemma eller i klubbstugan, med internet.</p>
+        </div>
+        <div class="step">
+          <div>
+            <h4>Banorna läses in</h4>
+            <p>Exportera banorna som IOF XML 3.0 från Condes, Purple Pen, OCAD eller annat banprogram och dra in filen. Klasserna skapas från filen, och flera klasser kan dela samma bana.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h4>Anmälningarna hämtas från Eventor</h4>
+            <p>Hämta anmälningarna från Eventor eller läs in en IOF XML-fil. Rader som inte går att läsa in redovisas med orsak.</p>
+          </div>
+        </div>
+
+        <div class="phase" id="dagarna-fore">
+          <h3>Dagarna före</h3>
+          <p>Löparna vill se sin starttid innan de åker hemifrån.</p>
+        </div>
+        <div class="step">
+          <div>
+            <h4>Starttiderna lottas</h4>
+            <p>SOFT-lottning ger en slumpad startordning med så få från samma förening i rad som möjligt. Det går också att lotta inom seedningsgrupper eller ha gemensam start.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h4>Startlistan läggs upp på Eventor</h4>
+            <p>Ladda upp startlistan direkt till Eventor eller exportera den som IOF XML 3.0, så att löparna ser sina starttider.</p>
+          </div>
+        </div>
+
+        <div class="phase" id="tavlingsdagen">
+          <h3>Tävlingsdagen</h3>
+          <p>Utan internet. En dator vid målet, alla andra skärmar i webbläsaren.</p>
+        </div>
+        <div class="step">
+          <span class="clock mono">08:00</span>
+          <div>
+            <h4>Tävlingscentrum öppnar</h4>
+            <p>Koppla in en SI-läsare via USB i datorn vid målet, till exempel en BSM8 eller minireadern BSF7 eller BSF8. Flera läsare kan vara inkopplade samtidigt. Sekretariatet tar direktanmälningar och lånar ut hyrbrickor, med kö vid registreringsdisken.</p>
+            <p><span class="tag tag-coming">På gång</span>SPORTidents nya Reader BT läser brickan över Bluetooth. SI-biblioteket kan redan läsa den direkt i webbläsaren, men stödet är inte provat med en riktig läsare och finns inte i LooL:s skärmar än. SI-Card 5 och 6 behöver fortfarande en USB-läsare.</p>
+          </div>
+        </div>
+        <div class="step" id="forsta-start">
+          <span class="clock mono">10:00</span>
+          <div>
+            <h4>Första start</h4>
+            <p>För varje klass väljer ni hur den startar: lottad starttid, lottad starttid och startstämpling, eller fri start med startstämpling.</p>
+          </div>
+        </div>
+        <div class="step" id="avlasning">
+          <span class="clock mono">10:38</span>
+          <div>
+            <h4>Brickan läses, kvittot skrivs</h4>
+            <p>Status och tid räknas fram direkt när brickan läses. Saknar en löpare starttid varnar LooL, och finns en checkstämpling föreslår LooL en starttid. Kvittot finns i sex mallar, bland annat Skogis för barnen. En ny Skogis, där varje barn får en egen figur att samla, är på väg.</p>
+            <a class="shot" href="img/readout-demo.png"><img src="img/readout-demo.png" alt="Avläsningsdemon: en felstämplad bricka där kontroll 44 saknas, och de senaste avläsningarna" width="1280" height="800" loading="lazy" /></a>
+            <a class="btn" href="app/">Prova demon</a>
+          </div>
+        </div>
+        <div class="step">
+          <span class="clock mono">11:30</span>
+          <div>
+            <h4>Resultaten visas på skärmen</h4>
+            <p>Per klass på en skärm vid målet, och till liveresultat.orientering.se om ni har nät och tävlingen är upplagd där. Speakern ser senaste stämplingarna och vem som leder.</p>
+            <a class="shot" href="img/speaker-demo.png"><img src="img/speaker-demo.png" alt="Speakerdemon: senaste stämplingar och klasser" width="1280" height="800" loading="lazy" /></a>
+            <a class="btn" href="speaker-demo/">Prova speakerdemon</a>
+          </div>
+        </div>
+        <div class="step" id="kvar-i-skogen">
+          <span class="clock mono">13:30</span>
+          <div>
+            <h4>Vem är kvar i skogen?</h4>
+            <p>Läs ut minnet i check-enheten vid start. Den som har checkat men saknar måltid står kvar på listan. Stäm av listan mot starten och målet innan ni avslutar tävlingen.</p>
+          </div>
+        </div>
+
+        <div class="phase" id="efter">
+          <h3>Efter sista målgång</h3>
+          <p>När alla är i mål eller utgångna.</p>
+        </div>
+        <div class="step">
+          <div>
+            <h4>Resultatet till Eventor</h4>
+            <p>Exportera resultatlistan som IOF XML 3.0 eller ladda upp den direkt till Eventor, på plats om ni har nät, annars hemma.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="om" class="section major">
+        <h2 aria-label="Vem bygger LooL?">Vem bygger <span class="lool"><span class="l-flip">L</span>ooL</span>?</h2>
+        <p>Jag heter Jonas Hagberg och är certifierad IT-arkitekt. Till vardags är jag senior systemutvecklare och IT-arkitekt på NBIS, där jag bygger system för känsliga forskningsdata.</p>
+        <p>I skogen är jag nybörjare: jag började orientera på Ösa-träffen 2023. Tidtagning visade sig vara samma slags problem som jag arbetar med till vardags: data som inte får gå förlorad, regler som måste följas och utrustning som ska fungera utan nät.</p>
+        <p>LooL byggs på kvällar och helger. Koden skrivs tillsammans med AI-assistenter, men arkitekturen, besluten och kraven är mina och står i repot. LooL är gratis att använda och koden är öppen. Jag vill gärna höra vad som skulle göra ert sekretariat enklare.</p>
+        <p>Namnet kommer från lodjuret, Lo, med ögon som ser varje stämpling. Hela historien om namnet och loggan finns under huven.</p>
+      </section>
+
+      <section class="section major">
+        <h2 aria-label="Prova LooL på en träning">Prova <span class="lool"><span class="l-flip">L</span>ooL</span> på en träning</h2>
+        <p>Ni behöver en dator vid målet, en SI-läsare och gärna en kvittoskrivare. Sekretariatet arbetar i Chrome eller Edge på dator eller platta. Målet är att servern ska gå på Linux, Mac, Windows och Raspberry Pi; hittills är den provad på Linux.</p>
+        <p>Behåll MeOS som huvudsystem och kör LooL bredvid. MeOS kan hämta direktanmälningar från LooL och skicka resultaten tillbaka, i det lokala nätet.</p>
+        <p>Koden är öppen under AGPL-3.0-or-later och SI-biblioteket under MIT.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="app/">Prova demon</a>
+          <a class="btn" href="https://github.com/lool-ing/lool#kom-igång">Kör LooL på din dator</a>
+          <a class="btn" href="https://github.com/lool-ing/lool/issues/new?labels=demo-feedback&amp;template=demo-feedback.yml&amp;title=%5Bdemo%5D">Säg vad som saknas</a>
+          <a class="btn" href="under-huven/#bidra">Bidra</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="foot">
+    <div class="wrap">
+      <div>
+        <img src="brand/lool-wordmark-cream.svg" alt="LooL" width="76" height="32" />
+        <p>AGPL-3.0-or-later. SPORTident är ett varumärke som tillhör SPORTident GmbH. LooL är ett fristående projekt utan koppling till eller godkännande från SPORTident.</p>
+      </div>
+      <nav aria-label="Sidfot">
+        <a href="https://github.com/lool-ing/lool">GitHub</a>
+        <a href="under-huven/">Under huven</a>
+        <a href="app/">Prova demon</a>
+        <a href="speaker-demo/">Speakerdemon</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

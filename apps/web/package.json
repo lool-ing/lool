@@ -1,0 +1,48 @@
+{
+  "name": "@lool-ing/web",
+  "version": "0.0.0",
+  "description": "LooL web client — SvelteKit PWA (adapter-static SPA) served by the edge bridge",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "dev": "vite dev --port 5173",
+    "build": "vite build",
+    "dev:demo": "vite --config vite.demo.config.ts --port 5180",
+    "build:demo": "svelte-kit sync && vite build --config vite.demo.config.ts && vite build --config vite.app-demo.config.ts --mode demo && pnpm --filter @lool-ing/edge exec tsx scripts/recordAppDemo.ts ../../docs/app/recording.json",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "svelte-kit sync && tsc --noEmit && svelte-check",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@lool-ing/shared-types": "workspace:*",
+    "@lucide/svelte": "^1.89.0",
+    "i18next": "^27.2.11"
+  },
+  "devDependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/geist-sans": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/source-sans-3": "^5.3.2",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.5.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "jsdom": "^31.1.0",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  }
+}

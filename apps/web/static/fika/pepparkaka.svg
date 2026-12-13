@@ -1,0 +1,8 @@
+<!-- Authored for lool. Not ported from upstream. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pepparkaka">
+  <path d="M32 56 C14 44 5 34 5 22 C5 13 12 7 20 7 C25.5 7 29.5 10 32 14 C34.5 10 38.5 7 44 7 C52 7 59 13 59 22 C59 34 50 44 32 56 Z" fill="#a0522d"/>
+  <path d="M32 50 C18 40.5 11 32.5 11 22.5 C11 16.5 15.5 12.5 20.5 12.5 C25 12.5 28.5 15.5 32 21 C35.5 15.5 39 12.5 43.5 12.5 C48.5 12.5 53 16.5 53 22.5 C53 32.5 46 40.5 32 50 Z" fill="none" stroke="#fff8ec" stroke-width="2.5" stroke-dasharray="4 3" stroke-linecap="round"/>
+  <circle cx="24" cy="26" r="2.5" fill="#fff8ec"/>
+  <circle cx="40" cy="26" r="2.5" fill="#fff8ec"/>
+  <path d="M25 34 Q32 40 39 34" fill="none" stroke="#fff8ec" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

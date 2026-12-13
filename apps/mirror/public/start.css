@@ -1,0 +1,176 @@
+/* Authored for lool. Not ported from upstream. */
+
+/* Dark for a dim tent or dusk, light for sun on the screen: the start
+   official picks it for the place. The digits use the system face, so
+   nothing waits for a font to load out of coverage. */
+:root {
+  color-scheme: dark;
+  --bg: #0c0f0d;
+  --ink: #f6f3ec;
+  --muted: #c9c4b8;
+  --warn: #ffd479;
+  --button: #f6f3ec;
+  --button-ink: #0c0f0d;
+}
+
+:root[data-mode='light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --ink: #0c0f0d;
+  --muted: #3d433f;
+  --warn: #7a4a00;
+  --button: #0c0f0d;
+  --button-ink: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    18px/1.45 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  text-align: center;
+}
+
+/* The last ten seconds. */
+body.final {
+  --bg: #7a1010;
+  --ink: #ffffff;
+  --muted: #ffe3e3;
+  --warn: #ffe7a8;
+}
+
+.corner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
+  color: var(--muted);
+}
+
+.competition {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.now {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.powered {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+.powered svg {
+  display: block;
+  width: 5rem;
+  margin: 0.25rem auto 0;
+}
+
+.label-small {
+  font-weight: 400;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+}
+
+.label {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.big {
+  margin: 0;
+  font-size: min(28vw, 42vh);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* h:mm:ss still fits a phone held upright. */
+.big.long {
+  font-size: min(17vw, 30vh);
+}
+
+.warn:not(:empty) {
+  max-width: 30rem;
+  margin: 1rem 0 0;
+  color: var(--warn);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.quiet {
+  max-width: 30rem;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+button {
+  min-height: 48px;
+  padding: 0 1.1rem;
+  border: 2px solid var(--muted);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+button.primary {
+  min-height: 56px;
+  margin-top: 1.5rem;
+  padding: 0 2rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--button);
+  color: var(--button-ink);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 3px solid var(--warn);
+  outline-offset: 3px;
+}
+
+.corner a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}

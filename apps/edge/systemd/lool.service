@@ -1,0 +1,54 @@
+# Example systemd user unit for the LooL edge bridge.
+#   Bridge survives restart with zero data loss: SQLite WAL + cold-start
+#   migrator provide the data-loss guarantee, this unit drives the restart.
+#
+# Installation:
+#   mkdir -p ~/.config/systemd/user
+#   cp $(npm prefix -g)/lib/node_modules/@lool-ing/edge/systemd/lool.service \
+#      ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now lool
+#   systemctl --user status lool
+#
+# `%h` expands to the invoking user's home directory; using the user-scope
+# manager (systemctl --user) means we don't need root and the unit is
+# isolated from system services. Set LOOL_DEV=1 in an override file
+# (systemctl --user edit lool) ONLY on bench / single-operator laptops —
+# the dev gate exposes /api/__dev/* + /api/__admin/* which a later release will replace with admin-token auth.
+
+[Unit]
+Description=LooL training tool edge bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/lool \
+  --port 3000 \
+  --bind-host 127.0.0.1 \
+  --db-path %h/.local/share/lool/lool.db \
+  --backup-dir %h/.local/share/lool/backups \
+  --retention-days 30
+Restart=on-failure
+RestartSec=5s
+
+# Hardening — operator unit, no root needed, but tighten what we can.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+# "-" skips a missing dir.
+ReadWritePaths=-%h/.local/share/lool
+PrivateTmp=true
+
+# Logging routed to the user journal; tail with `journalctl --user -u lool -f`.
+# The log has client IP addresses: keep it 90 days (ADR-0006). journald
+# sets that for the whole machine, not per unit:
+#   /etc/systemd/journald.conf.d/lool.conf  →  [Journal]
+#                                               MaxRetentionSec=90day
+# For a competition on evidence hold, export its days before they age out
+# and keep the file until the hold is released (edge README, Logs).
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

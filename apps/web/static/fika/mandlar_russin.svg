@@ -1,0 +1,11 @@
+<!-- Authored for lool. Not ported from upstream. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Mandlar och russin">
+  <path d="M8 30 C8 18 16 8 22 6 C27 12 30 22 28 32 C26 40 18 42 14 40 C10 38 8 34 8 30 Z" fill="#c98b4f"/>
+  <path d="M14 34 C16 26 19 18 22 10" fill="none" stroke="#9c6534" stroke-width="2" stroke-linecap="round"/>
+  <path d="M30 22 C34 12 44 6 50 6 C53 13 52 24 46 32 C41 38 33 38 31 35 C29 32 28.5 26 30 22 Z" fill="#d9a066"/>
+  <path d="M34 31 C38 24 42 17 48 10" fill="none" stroke="#a86f3a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M10 50 C10 45 15 43 19 45 C23 44 26 47 24 51 C23 55 18 57 14 55 C11 54 10 52 10 50 Z" fill="#4a2638"/>
+  <path d="M27 52 C27 47 32 45 36 47 C40 46 43 49 41 53 C40 57 35 59 31 57 C28 56 27 54 27 52 Z" fill="#5c2f45"/>
+  <path d="M43 44 C43 39 48 37 52 39 C56 38 59 41 57 45 C56 49 51 51 47 49 C44 48 43 46 43 44 Z" fill="#4a2638"/>
+  <path d="M15 48 Q17 47 19 49 M32 50 Q34 49 36 51 M48 42 Q50 41 52 43" fill="none" stroke="#7d4a63" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

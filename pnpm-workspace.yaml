@@ -1,0 +1,16 @@
+# @lool-ing/sportident lives in its own repository (lool-ing/sportident)
+# and comes from npm.
+packages:
+  - 'packages/*'
+  - 'apps/*'
+
+# Allow native-binding build scripts for packages whose runtime relies on
+# compiled .node addons. pnpm 10+ defaults to denying postinstall scripts;
+# these three are required:
+# - @serialport/bindings-cpp: serialport native binding (reader-layer dep)
+# - better-sqlite3: SQLite native binding
+# - lefthook: installs the git hook binaries
+onlyBuiltDependencies:
+  - '@serialport/bindings-cpp'
+  - better-sqlite3
+  - lefthook

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CompetitorList iofVersion="3.0" createTime="2026-05-16T20:00:00Z" creator="lool-test"
+                xmlns="http://www.orienteering.org/datastandard/3.0">
+  <Competitor modifyTime="2024-12-12T09:46:45Z">
+    <Person sex="M" modifyTime="2024-12-12T09:46:45Z">
+      <Id type="Sweden">1001</Id>
+      <Name><Family>Testsson</Family><Given>Erik</Given></Name>
+      <BirthDate>1975-01-01</BirthDate>
+      <Nationality code="SWE"/>
+    </Person>
+    <Organisation type="Club" modifyTime="2026-03-16T08:25:36Z">
+      <Id type="Sweden">637</Id>
+      <Name>Norra Skogsby OK</Name>
+      <ShortName>NSK</ShortName>
+    </Organisation>
+    <ControlCard punchingSystem="SI">8999902</ControlCard>
+  </Competitor>
+  <Competitor modifyTime="2024-12-12T09:46:45Z">
+    <!-- Orphan competitor (no Organisation) — must not crash parser -->
+    <Person sex="F">
+      <Id type="Sweden">1002</Id>
+      <Name><Family>Provsson</Family><Given>Lina</Given></Name>
+      <BirthDate>1960-01-01</BirthDate>
+    </Person>
+    <ControlCard punchingSystem="SI">8999901</ControlCard>
+    <ControlCard punchingSystem="Emit">999901</ControlCard>
+  </Competitor>
+  <Competitor modifyTime="2024-12-12T09:46:45Z">
+    <!-- Competitor with no SI card AND name with å/ä/ö (UTF-8 multi-byte) -->
+    <Person sex="M">
+      <Id type="Sweden">1003</Id>
+      <Name><Family>Östtest</Family><Given>Pär</Given></Name>
+      <BirthDate>1990-01-01</BirthDate>
+    </Person>
+    <Organisation type="Club"><Id type="Sweden">637</Id><Name>Norra Skogsby OK</Name></Organisation>
+  </Competitor>
+</CompetitorList>

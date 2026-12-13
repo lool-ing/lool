@@ -1,0 +1,9 @@
+<!-- Authored for lool. Not ported from upstream. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Glögg">
+  <path d="M44 28 H50 C55 28 57 32 57 36 C57 41 53 44 48 44 H44" fill="none" stroke="#5b3a29" stroke-width="4"/>
+  <path d="M12 22 H46 L43 54 C43 56 41 58 39 58 H19 C17 58 15 56 15 54 Z" fill="#5b3a29"/>
+  <path d="M15 28 H43 L40.6 52 C40.5 53 39.6 54 38.6 54 H19.4 C18.4 54 17.5 53 17.4 52 Z" fill="#9b1b30"/>
+  <ellipse cx="24" cy="31" rx="3" ry="2" fill="#e3c08d"/>
+  <ellipse cx="33" cy="33" rx="2.6" ry="1.8" fill="#4a2638"/>
+  <path d="M20 16 Q17 11 20 6 M29 16 Q26 11 29 5 M38 16 Q35 11 38 6" fill="none" stroke="#9aa5b1" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

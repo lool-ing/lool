@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    // clock.test.ts imports the start clock's browser module.
+    "allowJs": true
+  },
+  "include": ["src/**/*.ts"]
+}

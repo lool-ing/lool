@@ -1,0 +1,62 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+.svelte-kit/
+apps/web/build/
+
+# Playwright
+playwright-report/
+test-results/
+tests/e2e/.tmp.db
+tests/e2e/.tmp.db-wal
+tests/e2e/.tmp.db-shm
+
+# Edge bridge runtime
+lool.db
+lool.db-wal
+lool.db-shm
+# The Eventor register beside a database (apps/edge/src/db/eventorRegister.ts)
+*.db-eventor
+*.db-eventor.next
+# Credentials next to a database (apps/edge/src/config/secrets.ts)
+secrets.json
+secrets.json.tmp
+
+# Daily SQLite backup snapshots (default dir is ./backups/)
+backups/
+
+# Logs
+*.log
+
+# Local environment
+.env
+.env.*
+!.env.example
+.eventor-env
+.eventor-env.*
+*.secret
+
+# Editor — keep shared extension recommendations, ignore personal settings
+.vscode/settings.json
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Scratch space
+tmp/
+
+# Local reference material that is not ours to publish
+docs/guide-meos.pdf
+.reference/
+
+# Real competition dumps for local regression tests (personal data)
+apps/edge/test-fixtures/meos-*.sql
+
+# The public demos, built by the Pages workflow (apps/web build:demo)
+docs/speaker-demo/
+docs/app/

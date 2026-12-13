@@ -1,0 +1,154 @@
+/* Authored for lool. Not ported from upstream. */
+
+/* Fraunces, SIL Open Font License 1.1 (fonts/OFL.txt), for headings and
+   names. Numbers stay in the system face with tabular figures. */
+@font-face {
+  font-family: 'Fraunces';
+  src: url('/fonts/fraunces.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+  --display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --text: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --measure: 44rem;
+  --ink: #1b1f1d;
+  --muted: #4a524e;
+  --paper: #fbfaf7;
+  --card: #ffffff;
+  --line: #d5d9d5;
+  --head: #1d5b3a;
+  --head-ink: #ffffff;
+  --head-muted: #d9e8de;
+  --act: #1d5b3a;
+  --gold: #ffd479;
+  --win: #e3efe7;
+  --win-ink: #1d5b3a;
+  --worst: #f7e3e1;
+  --worst-ink: #8a1c14;
+}
+
+/* Spruce, lingonberry and gold on warm paper. */
+:root[data-theme='jul'] {
+  --ink: #241b16;
+  --muted: #5b4e45;
+  --paper: #fbf5ea;
+  --line: #e4d7c2;
+  --head: #133524;
+  --head-muted: #d8e6dc;
+  --act: #a3172c;
+  --gold: #f2c45a;
+  --win: #f8ecd2;
+  --win-ink: #6a4700;
+  --worst: #fae3e4;
+  --worst-ink: #a3172c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 17px/1.45 var(--text);
+}
+
+::selection {
+  background: var(--gold);
+  color: #241b16;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.masthead {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  padding: 1rem max(1rem, (100% - var(--measure)) / 2 + 1rem) 0.9rem;
+  background: var(--head);
+  color: var(--head-ink);
+}
+
+.masthead :focus-visible {
+  outline-color: var(--gold);
+}
+
+.masthead h1 {
+  margin: 0;
+  font-size: 1.65rem;
+  line-height: 1.15;
+}
+
+/* The crest sits on a paper plate: it may be dark on transparent. */
+.logo:empty {
+  display: none;
+}
+
+.logo img {
+  display: block;
+  height: 4rem;
+  width: auto;
+  max-width: 6rem;
+  padding: 0.35rem;
+  border-radius: 0.9rem;
+  background: var(--paper);
+  object-fit: contain;
+}
+
+/* A candy-stripe band under the masthead when it is Christmas. */
+:root[data-theme='jul'] .masthead {
+  padding-bottom: 1.4rem;
+  background:
+    linear-gradient(var(--head), var(--head)) top / 100% calc(100% - 0.5rem) no-repeat,
+    repeating-linear-gradient(-45deg, var(--act) 0 0.6rem, var(--paper) 0.6rem 1.2rem);
+}
+
+.foot {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 1rem 1rem 2.5rem;
+  color: var(--muted);
+}
+
+.foot a {
+  display: inline-block;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+
+.powered {
+  margin: 1.5rem 0 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+.powered svg {
+  display: block;
+  width: 7rem;
+  margin: 0.4rem auto 0;
+  color: var(--ink);
+}

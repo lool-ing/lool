@@ -1,0 +1,326 @@
+/*
+ * Authored for lool. Not ported from upstream.
+ *
+ * ⅃ooL brand layer (design system "⅃ooL", 2026-10-16) on the locked
+ * token contract. Every token name below is unchanged; values changed for
+ * the brand (cream page, forest accent), and these were ADDED:
+ *   --accent-hover --brand-forest --brand-orange --brand-cream
+ *   --mascot-fur --mascot-fur-shade --radius-pill --fs-speaker-row --fs-speaker-meta
+ *   --fs-hero --fs-jumbo.
+ * .contrast-high (bright sun) now overrides every colour token. The
+ * design system's Dark theme is proposed and not taken in yet.
+ *
+ * NOTE: This file only declares variables + a tiny base reset. All
+ * component styling lives inside the respective .svelte files.
+ */
+
+:root {
+  /* ───── Spacing scale (4 → 64) ────────────────────────────────────── */
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 56px;
+  --space-4xl: 64px;
+
+  /* ───── Layout dimensions ─────────────────────────────────────────── */
+  --hit: 44px;
+  --sidebar-w: 240px;
+  --topbar-h: 56px;
+  --rail-w-lg: 380px;
+  --rail-w-md: 340px;
+  --receipt-w: 300px;
+
+  /* ───── Radii + shadows ───────────────────────────────────────────── */
+  --radius: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 0 0 1px var(--border);
+  --shadow-md: 0 0 0 1px var(--border);
+  --shadow-lg: 0 12px 40px rgba(15, 35, 28, 0.14), 0 0 0 1px rgba(15, 35, 28, 0.06);
+
+  /* ───── Color tokens: ⅃ooL light (cream page, forest accent) ───── */
+  /* Surfaces and ink */
+  --bg: #faf6ec;
+  --bg-elev: #fffdf8;
+  --bg-sunken: #f1ebdc;
+  --fg: #13241c;
+  --fg-muted: #38463f;
+  --fg-faint: #56625b;
+  --border: #e2d9c6;
+  --border-strong: #847b6a;
+
+  /* Accent: green, for the one primary button. Hover goes lighter. */
+  --accent: #1d5a43;
+  --accent-fg: #faf6ec;
+  --accent-soft: #dfeae2;
+  --accent-strong: #0f3d2e;
+  --accent-hover: #3d765c;
+
+  /* Status: soft fill + same-hue text. MP text is --mp-fg; --mp is a mark. */
+  --ok: oklch(0.46 0.13 145);
+  --ok-soft: oklch(0.94 0.05 145);
+  --mp: oklch(0.7 0.15 75);
+  --mp-soft: oklch(0.95 0.06 80);
+  --dnf: oklch(0.48 0.18 25);
+  --dnf-soft: oklch(0.94 0.05 25);
+  --pend: oklch(0.7 0.005 240);
+  --pend-soft: oklch(0.94 0.005 240);
+  --dns: oklch(0.46 0.04 240);
+  --dns-soft: oklch(0.94 0.02 240);
+  --dq: oklch(0.46 0.16 320);
+  --dq-soft: oklch(0.94 0.05 320);
+  --cancel: oklch(0.46 0.02 220);
+  --cancel-soft: oklch(0.94 0.01 220);
+  --max: oklch(0.46 0.15 50);
+  --max-soft: oklch(0.94 0.06 50);
+  --mp-fg: oklch(0.45 0.12 70);
+
+  /* Punch tiles: missing differs most in lightness from ok and wrong order
+     (darkest on the light card). Border, icon and
+     word differ too. */
+  --punch-ok-fill: oklch(0.93 0.06 150);
+  --punch-ok-line: oklch(0.42 0.11 150);
+  --punch-miss-fill: oklch(0.44 0.17 27);
+  --punch-miss-fg: #ffffff;
+  --punch-order-fill: oklch(0.93 0.08 85);
+  --punch-order-line: oklch(0.45 0.11 65);
+
+  /* Brand (⅃ooL). Orange is a mark on forest, never a text ground or a status. */
+  --brand-forest: #0f3d2e;
+  --brand-orange: #f26b1d;
+  --brand-cream: #faf6ec;
+  --mascot-fur: #d9b98c;
+  --mascot-fur-shade: #c49f6d;
+
+  --scrim: rgba(15, 35, 28, 0.4);
+
+  /* ───── Typography ────────────────────────────────────────────────── */
+  --fs-caption: 14px; /* was 12px; ADR-0011 */
+  --fs-label: 14px;
+  --fs-body: 16px;
+  --fs-heading: 22px;
+  --fs-display: 28px;
+  --fs-hero: 48px; /* new: speaker, finish screens */
+  --fs-jumbo: 96px; /* new: kids' finish time, speaker leader */
+  --fs-speaker-row: 28px; /* new: speaker rows */
+  --fs-speaker-meta: 22px; /* new: smallest size on big screens */
+
+  --focus-ring: 2px solid var(--fg);
+
+  /* Receipt typography (the print path) */
+  --fs-rcpt-title: 13px;
+  --fs-rcpt-body: 11.5px;
+  --fs-rcpt-total: 14px;
+  --fs-rcpt-foot: 10.5px;
+
+  --font-ui: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* ───── Font-pair runtime overrides ─────────────────────────────────── */
+[data-font-pair='plex'] {
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+[data-font-pair='geist'] {
+  /* @fontsource/geist-sans registers the family as "Geist Sans" (not "Geist") */
+  --font-ui: 'Geist Sans', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+}
+[data-font-pair='source'] {
+  --font-ui: 'Source Sans 3', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+[data-font-pair='atkinson'] {
+  --font-ui: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* ───── Accent runtime overrides ──
+   Light theme only; ⅃ooL's own accent is forest. */
+[data-accent='blue'] {
+  --accent: oklch(0.5 0.1 245);
+  --accent-soft: oklch(0.94 0.03 245);
+  --accent-strong: oklch(0.42 0.11 245);
+  --accent-hover: oklch(0.54 0.1 245);
+}
+[data-accent='magenta'] {
+  --accent: oklch(0.5 0.13 330);
+  --accent-soft: oklch(0.94 0.03 330);
+  --accent-strong: oklch(0.42 0.14 330);
+  --accent-hover: oklch(0.54 0.13 330);
+}
+[data-accent='charcoal'] {
+  --accent: oklch(0.3 0.01 240);
+  --accent-soft: oklch(0.92 0.005 240);
+  --accent-strong: oklch(0.2 0.01 240);
+  --accent-hover: oklch(0.4 0.01 240);
+}
+
+/* ───── High-contrast bright-sun mode */
+.contrast-high {
+  /* Surfaces and ink */
+  --bg: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-sunken: #f1f1ec;
+  --fg: #000000;
+  --fg-muted: #1f1f1f;
+  --fg-faint: #3a3a3a;
+  --border: #000000;
+  --border-strong: #000000;
+
+  /* Accent: green, for the one primary button. Hover goes lighter. */
+  --accent: #00541e;
+  --accent-fg: #ffffff;
+  --accent-soft: #d8eedd;
+  --accent-strong: #003912;
+  --accent-hover: #21763c;
+
+  /* Status: soft fill + same-hue text. MP text is --mp-fg; --mp is a mark. */
+  --ok: #005f1a;
+  --ok-soft: oklch(0.94 0.05 145);
+  --mp: #8a4a00;
+  --mp-soft: oklch(0.95 0.06 80);
+  --dnf: #8a0010;
+  --dnf-soft: oklch(0.94 0.05 25);
+  --pend: oklch(0.7 0.005 240);
+  --pend-soft: oklch(0.94 0.005 240);
+  --dns: oklch(0.46 0.04 240);
+  --dns-soft: oklch(0.94 0.02 240);
+  --dq: oklch(0.46 0.16 320);
+  --dq-soft: oklch(0.94 0.05 320);
+  --cancel: oklch(0.46 0.02 220);
+  --cancel-soft: oklch(0.94 0.01 220);
+  --max: oklch(0.46 0.15 50);
+  --max-soft: oklch(0.94 0.06 50);
+  --mp-fg: #7a4100;
+
+  /* Punch tiles: missing differs most in lightness from ok and wrong order
+     (darkest on the light card). Border, icon and
+     word differ too. */
+  --punch-ok-fill: #d8eedd;
+  --punch-ok-line: #005f1a;
+  --punch-miss-fill: #8a0010;
+  --punch-miss-fg: #ffffff;
+  --punch-order-fill: #ffe9b3;
+  --punch-order-line: #5c3200;
+
+  /* Brand (⅃ooL). Orange is a mark on forest, never a text ground or a status. */
+  --brand-forest: #0f3d2e;
+  --brand-orange: #f26b1d;
+  --brand-cream: #faf6ec;
+  --mascot-fur: #d9b98c;
+  --mascot-fur-shade: #c49f6d;
+
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 0 0 1px #000;
+  --shadow-md: 0 0 0 1.5px #000;
+  --shadow-lg: 0 0 0 2px #000;
+  color-scheme: light;
+}
+
+/* ───── Density modifiers — readout rows ───── */
+[data-density='low'] {
+  /* Larger numbers, larger names, for the readout view. */
+  --fs-display: 32px;
+  --fs-heading: 24px;
+  --fs-body: 17px;
+}
+[data-density='high'] {
+  --fs-display: 24px;
+  --fs-heading: 20px;
+}
+
+/* ───── Base reset ────────────────────────────────────────────────────── */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+/* One visible focus style (ADR-0011):
+   2px ink ring with an offset, so it sits on the page (>=7:1), not on the
+   control's own fill. */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* Tabular numeric utilities — used everywhere a time, place or seq prints. */
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings:
+    'tnum' 1,
+    'zero' 1;
+}
+.tnum {
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ───── Skip-link (a11y) ──────────────────────────────────────────────── */
+/* Visually hidden until keyboard-focused. Lets keyboard users bypass the
+   sidebar's 6+ nav items when reaching content. WCAG 2.1 SC 2.4.1. */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  padding: 8px 14px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: var(--radius);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform 120ms ease-out;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: var(--focus-ring); /* was accent-fg on the page, 1.00:1 */
+  outline-offset: 2px;
+}
+
+/* ───── prefers-reduced-motion (WCAG SC 2.3.3) ────────────────────────── */
+/* Users who opt out of motion get instant transitions + no backdrop blur
+   (the blur isn't motion per se, but it's the kind of decorative effect
+   that triggers vestibular discomfort + costs GPU on low-end devices). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .modal-scrim,
+  .walkup-scrim,
+  .wiz-scrim {
+    backdrop-filter: none !important;
+  }
+}

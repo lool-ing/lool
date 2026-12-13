@@ -1,0 +1,49 @@
+{
+  "name": "lool",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LooL — orienteering competition system (workspace root)",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@10.34.6",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter ./apps/* dev",
+    "dev:tabs": "bash scripts/dev.sh",
+    "dev:stop": "bash scripts/dev.sh --stop",
+    "dev:status": "bash scripts/dev.sh --status",
+    "lint": "pnpm -r --if-present run lint && pnpm run lint:header && pnpm run lint:meos && pnpm run lint:compliance && pnpm run lint:icons && pnpm run lint:tokens",
+    "lint:meos": "bash scripts/check-meos-attribution.sh",
+    "lint:compliance": "node scripts/check-compliance.mjs",
+    "lint:icons": "node scripts/check-icons.mjs",
+    "lint:tokens": "node scripts/check-tokens.mjs",
+    "lint:header": "bash scripts/check-authored-header.sh",
+    "format": "prettier --write '**/*.{ts,js,cjs,mjs,md,yml,yaml,json}'",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test && node --test 'scripts/*.test.mjs'",
+    "test:quick": "pnpm --filter @lool-ing/edge test && pnpm --filter @lool-ing/shared-types test && pnpm --filter @lool-ing/web test",
+    "demo:guess": "pnpm --filter @lool-ing/web build && pnpm --filter @lool-ing/edge exec tsx scripts/demoGuessRace.ts",
+    "e2e": "playwright test",
+    "build:lool": "bash scripts/build-lool.sh",
+    "test:install": "node --test --test-reporter=spec --import tsx tests/install/install-smoke.test.ts",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "lefthook": "^2.3.2",
+    "prettier": "^3.10.2",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

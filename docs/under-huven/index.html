@@ -1,0 +1,350 @@
+<!doctype html>
+<!-- Authored for lool. Not ported from upstream. -->
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Under huven – LooL</title>
+  <meta name="description" content="Hur LooL är byggt och varför: grunden, de tekniska valen, SOFT:s regelverk, alla arkitekturbeslut, roadmap och teknik." />
+  <link rel="icon" type="image/svg+xml" href="../brand/lool-favicon-32.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:title" content="Under huven – LooL" />
+  <meta property="og:description" content="Hur LooL är byggt och varför: grunden, de tekniska valen, SOFT:s regelverk, alla arkitekturbeslut, roadmap och teknik." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../site.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Hoppa till innehållet</a>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="../"><img src="../brand/lool-wordmark-forest.svg" alt="LooL, till startsidan" width="94" height="40" /></a>
+      <nav aria-label="Huvudmeny">
+        <a href="../">Startsidan</a>
+        <a href="./" aria-current="page">Under huven</a>
+        <a href="https://github.com/lool-ing/lool">GitHub</a>
+        <a class="btn btn-primary" href="../app/">Prova demon</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="page-head">
+        <h1>Under huven</h1>
+        <p class="lead">Hur LooL är byggt och varför. För klubbens tekniskt ansvariga och för den som vill bidra.</p>
+      </section>
+      <nav class="toc" aria-label="På den här sidan">
+        <a href="#flodet">Från stämpling till resultat</a>
+        <a href="#val">Sex vägval</a>
+        <a href="#regelverk">SOFT:s regelverk</a>
+        <a href="#beslut">Besluten</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#teknik">Teknik och standarder</a>
+        <a href="#bidra">Bidra</a>
+        <a href="#vem">Vem bygger</a>
+      </nav>
+      <details class="toc-m">
+        <summary>Innehåll på sidan</summary>
+        <nav aria-label="På den här sidan">
+          <a href="#flodet">Från stämpling till resultat</a>
+          <a href="#val">Sex vägval</a>
+          <a href="#regelverk">SOFT:s regelverk</a>
+          <a href="#beslut">Besluten</a>
+          <a href="#roadmap">Roadmap</a>
+          <a href="#teknik">Teknik och standarder</a>
+          <a href="#bidra">Bidra</a>
+          <a href="#vem">Vem bygger</a>
+        </nav>
+      </details>
+
+      <section id="flodet" class="section major">
+        <h2>Från stämpling till resultat</h2>
+        <p>Tidtagning som inte ramlar ihop när 4G:n gör det. Varje brickavläsning blir en händelse i en lokal logg som bara skrivs till, och resultatet räknas fram ur loggen. Därför kan flera i sekretariatet arbeta samtidigt utan internet, så länge datorerna når varandra i det lokala nätet.</p>
+        <ol class="flow">
+          <li>
+            <h3>Brickan läses</h3>
+            <div class="readout">
+              <div class="head"><span class="mono">Bricka 2078451</span><span>Erik Lindqvist</span></div>
+              <ol class="punches mono">
+                <li><b>31</b><span>6:12</span></li>
+                <li><b>45</b><span>13:40</span></li>
+                <li><b>52</b><span>21:05</span></li>
+                <li><b>38</b><span>30:47</span></li>
+                <li><b>M</b><span>38:11</span></li>
+              </ol>
+            </div>
+          </li>
+          <li>
+            <h3>Händelser i loggen</h3>
+            <ol class="log mono">
+              <li><span>1041</span><span>10:39:20</span><span>Bricka 2078451 läst, 5 stämplingar</span></li>
+              <li><span>1042</span><span>10:41:15</span><span>Starttid rättad till 10:00:00 från sekretariatets dator</span></li>
+            </ol>
+          </li>
+          <li>
+            <h3>Resultatet räknas fram</h3>
+            <div class="result-row"><span>Erik Lindqvist, H21</span><span class="mono">38:11</span><span class="tag tag-ok">OK</span></div>
+          </li>
+        </ol>
+        <p>En rättelse är en ny händelse, inte en ändring i en gammal. Loggen visar när ändringen gjordes och från vilken dator eller inloggningskod. En rättelse går att ångra så länge ingen har ändrat samma sak igen, och hittar vi ett fel i resultatberäkningen rättar vi koden och räknar om tävlingen med de sparade avläsningarna.</p>
+        <p class="tech"><span class="tech-label">Tekniskt:</span> LooL bygger på event sourcing. Händelserna ligger i en append-only-tabell där varje rad har datorns id och ett löpnummer, och triggers i databasen stoppar varje försök att ändra eller radera en rad. Resultaten räknas fram av en ren funktion, en reducer: samma logg ger samma resultat även om händelserna kommer i en annan ordning, och testerna kör den två gånger och i blandad ordning för att visa det. Att ångra en rättelse är en kompenserande händelse. Radiostämplingar har en idempotensnyckel, så en stämpling som hörs via två mottagare eller skickas om sparas en gång. En bricka som läses två gånger blir två händelser, och den senaste avläsningen räknas.</p>
+        <p class="tech"><span class="tech-label">Det loggen inte gör:</span> klasser, banor och anmälningar är vanliga rader som kan ändras, så deras historik finns inte i loggen. Synk mellan flera datorer är inte byggd än; datorns id och löpnumret i varje händelse är tänkta att göra den sammanslagningen enkel.</p>
+      </section>
+
+      <section id="val" class="section major">
+        <h2>Sex vägval</h2>
+        <p>Det här är besluten som resten bygger på. Vart och ett är nedskrivet med bakgrund, alternativ och följder.</p>
+        <ul class="decisions">
+          <li>
+            <h3>Loggen är sanningen</h3>
+            <p>Avläsningar, radiostämplingar, rättelser och beslut sparas som händelser som aldrig ändras, och resultatlistan räknas fram ur dem. Flödet överst på sidan visar hur. Loggen gör det också möjligt att längre fram synka flera datorer på en stor tävling: händelser går att slå ihop, ett färdigskrivet resultat gör det inte.</p>
+            <a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0003-event-log-is-the-source-of-truth.md">Läs beslutet <span class="mono">ADR-0003</span></a>
+          </li>
+          <li>
+            <h3>Lokalt först</h3>
+            <p>Servern körs på en dator vid målet, äger SI-läsaren och loggen och klarar sig utan internet. Sekretariatet, speakern och starten använder webbläsare i det lokala nätet, så inget behöver installeras på varje maskin. Sekretariatet arbetar i Chrome eller Edge. Servern är byggd för Linux, Mac, Windows och Raspberry Pi men än så länge bara provad på Linux. I dag körs en server per tävling, och synk mellan flera servrar är planerad. Tanken är en liten låda i tävlingslådan: en Raspberry Pi 5 med batteri, en SI-läsare och en kvittoskrivare.</p>
+            <a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0002-local-first-edge-server.md">Läs beslutet <span class="mono">ADR-0002</span></a>
+          </li>
+          <li>
+            <h3>Regelboken avgör</h3>
+            <p>Regelmatrisen följer SOFT:s regelverk punkt för punkt och visar vilken kod och vilka tester som hör till varje punkt. En punkt räknas som uppfylld bara om den pekar på ett test, och bygget stoppas om testet saknas. Över 2&nbsp;400 automatiska tester körs vid varje ändringsförslag.</p>
+            <a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0008-the-rulebook-decides.md">Läs beslutet <span class="mono">ADR-0008</span></a>
+          </li>
+          <li>
+            <h3>Riktiga tävlingar som facit</h3>
+            <p>Avgjorda tävlingsdagar spelas upp avläsning för avläsning, och resultatet ska bli detsamma som i den officiella listan. Två dagar är uppspelade, och skillnaden var en löpare per dag. Tävlingarnas data stannar privat.</p>
+            <a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0010-replay-real-competition-days.md">Läs beslutet <span class="mono">ADR-0010</span></a>
+          </li>
+          <li>
+            <h3>Öppna format, byt i din takt</h3>
+            <p>Banor och anmälningar läses in, och startlistor och resultat går ut, som IOF XML 3.0. LooL hämtar anmälningar från Eventor och laddar upp start- och resultatlistor dit, och skickar resultat till liveresultat. MeOS kan hämta direktanmälningar från LooL (MIP) och skicka resultat till LooL (MOP), så en klubb kan behålla MeOS som huvudsystem och köra LooL bredvid. Ingen behöver satsa allt på en gång.</p>
+            <a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0005-open-formats-and-protocols.md">Läs beslutet <span class="mono">ADR-0005</span></a>
+          </li>
+          <li>
+            <h3>Personuppgifter</h3>
+            <p>Namn, klubb och födelseår tas bort 30 dagar efter tävlingen, och likaså kontaktuppgifter för hyrbrickor. Bricknummer och resultat finns kvar. Vid en protest kan sekretariatet skjuta upp rensningen. Eventors löparlista sparas bara på datorn vid målet, och nya avläsningar sparar inte ägaruppgifterna från brickan.</p>
+            <a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0006-personal-data.md">Läs beslutet <span class="mono">ADR-0006</span></a>
+          </li>
+        </ul>
+      </section>
+
+      <section id="barn" class="section">
+        <h2 class="small">Barnen i mål</h2>
+        <p>Kvittot Skogis för barnen finns i en första version. En ny version med 15 tecknade Skogisar och två korta meningar att läsa högt, utan ett ord om tid, placering eller felstämpling, har provats på en tävling och kommer in i LooL. En animerad målskärm med ljud och namnuppläsning är planerad.</p>
+      </section>
+
+      <section id="regelverk" class="section major">
+        <h2>SOFT:s regelverk</h2>
+        <p>Vi har gått igenom Regelverk för OL, version 20260701_2 (gäller från 2026-07-01), och bedömt 75 punkter, regler och anvisningar, som ett tävlingsprogram behöver stödja. Bedömningen gäller vilket stöd LooL ger arrangören; arrangören ansvarar fortfarande för besluten under tävlingen.</p>
+        <div class="tally">
+          <div class="ok"><b class="mono">36</b>uppfyllda</div>
+          <div class="part"><b class="mono">20</b>delvis</div>
+          <div class="missing"><b class="mono">14</b>saknas</div>
+          <div class="na"><b class="mono">5</b>ej tillämpliga</div>
+        </div>
+        <p>En punkt räknas som uppfylld bara om den pekar på ett namngivet test. Den automatiska kontrollen letar upp testfilen och testnamnet, och vid granskningen kontrollerar vi att testet faktiskt prövar regeln. Kontrollerna körs vid varje ändringsförslag, och bygget stoppas om ett test som matrisen pekar på saknas eller om siffrorna i sammanfattningen inte stämmer.</p>
+        <p><strong>LooL är inte godkänt av SOFT.</strong> På en sanktionerad tävling ska ett tidtagningsprogram som SOFT godkänt användas (TR 7.1.2), och lottningen ska göras med en godkänd metod eller programvara (TR 7.5.2). Därför kan LooL i dag inte vara huvudsystem på en sanktionerad tävling, oavsett hur många regler som är uppfyllda.</p>
+        <h3 class="sub">Hjälp att följa reglerna</h3>
+        <p>För vissa regler stoppar LooL en ändring, för andra visar det en varning och säger vilken regel det gäller. Några exempel:</p>
+        <ul class="list">
+          <li>Stängningstiden räknas fram, och lottningen säger till när den flyttas (TR 4.16.3).</li>
+          <li>Maxtiden låses vid första start (TR 4.21.2).</li>
+          <li>Vid intervallstart varnar lottningen om två klasser med samma bana får starter samma minut, och den som vill gå vidare måste ange en orsak (TA till TR 6.5.1).</li>
+          <li>Sen start flaggas (TR 4.18.9), och statusraderna använder SOFT:s ord (TA till TR 7.8.2).</li>
+        </ul>
+        <h3 class="sub">De största luckorna</h3>
+        <ul class="list">
+            <li>LooL är inte godkänt som tidtagnings- eller lottningsprogram (TR 7.1.2, 7.5.2).</li>
+            <li>Ingen startplanering över klasser, och ingen ranking, gallring eller reservlista (TA till TR 6.5.1, TR 7.5.3, 7.3.6, 7.5.5, 7.5.6).</li>
+            <li>Patrull, stafett, etapper och mästerskap saknas (TR 3.2.1, 3.4.11, 3.6.3, 4.14.3).</li>
+            <li>”Deltagit” utan tidtagning går bara att välja för en hel klass, inte för en enskild deltagare (TR 3.4.8, 4.21.3).</li>
+            <li>Ingen ålderskontroll vid anmälan, trots att födelseåret sparas (TR 3.4.4).</li>
+            <li>Vakanser i elitklasser kräver klassens antal platser, som LooL inte vet (TR 7.3.2).</li>
+        </ul>
+        <div class="actions" style="margin-top: 20px">
+          <a class="btn" href="https://github.com/lool-ing/lool/blob/main/docs/compliance/soft-regelverk-2026.md">Hela regelmatrisen</a>
+        </div>
+      </section>
+
+      <section id="beslut" class="section major">
+        <h2>Besluten</h2>
+        <p>Varje val som resten bygger på skrivs ner som ett arkitekturbeslut (ADR) med bakgrund, alternativ och följder, <span data-adr-count>20</span> hittills. De som fortfarande är förslag är märkta. Besluten är skrivna på engelska.</p>
+        <!-- adr-list: written by scripts/build-site-decisions.mjs from docs/decisions -->
+        <ol class="adrs">
+          <li id="adr-0000"><span class="mono">0000</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0000-record-decisions-as-madr.md">Besluten skrivs ner som ADR:er i repot</a></span></li>
+          <li id="adr-0001"><span class="mono">0001</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0001-licences-and-code-from-others.md">Licenser och kod från andra: AGPL för appen, MIT för paketen, portad kod med källa</a></span></li>
+          <li id="adr-0002"><span class="mono">0002</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0002-local-first-edge-server.md">Lokalt först: servern vid målet äger läsaren och loggen, webbläsarna är gränssnittet</a></span></li>
+          <li id="adr-0003"><span class="mono">0003</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0003-event-log-is-the-source-of-truth.md">Händelseloggen är sanningen</a></span></li>
+          <li id="adr-0004"><span class="mono">0004</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0004-tech-stack-and-version-policy.md">Teknikval och hur versioner hålls aktuella</a></span></li>
+          <li id="adr-0005"><span class="mono">0005</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0005-open-formats-and-protocols.md">Data byts i öppna format och de protokoll klubbarna redan använder</a></span></li>
+          <li id="adr-0006"><span class="mono">0006</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0006-personal-data.md">Personuppgifter: rensas efter tävlingen, Eventors löparlista stannar lokalt, ingen brickinnehavare i händelserna</a></span></li>
+          <li id="adr-0007"><span class="mono">0007</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0007-access-on-the-lan.md">Åtkomst i det lokala nätet: operatörsdatorn, inloggningskoder och MeOS-lösenordet</a></span></li>
+          <li id="adr-0008"><span class="mono">0008</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0008-the-rulebook-decides.md">Regelboken avgör, och följs i en regelmatris som stoppar bygget</a></span></li>
+          <li id="adr-0009"><span class="mono">0009</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0009-fixed-offset-competition-clock.md">En fast tävlingsklocka per tävling</a></span></li>
+          <li id="adr-0010"><span class="mono">0010</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0010-replay-real-competition-days.md">Riktiga tävlingsdagar spelas upp som acceptanstest, och deras data stannar privat</a></span></li>
+          <li id="adr-0011"><span class="mono">0011</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0011-simple-clear-screens.md">Enkla, tydliga skärmar: du ser alltid vad som ska hända och vad som hände</a></span></li>
+          <li id="adr-0012"><span class="mono">0012</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0012-one-start-choice-per-class.md">Ett startval per klass, med tre svar</a></span></li>
+          <li id="adr-0013"><span class="mono">0013</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0013-which-start-and-finish-time-counts.md">Vilken start- och måltid som räknas: första giltiga stämpling, alla kandidater sparas, besluten blir händelser</a> <span class="tag tag-coming">förslag</span></span></li>
+          <li id="adr-0014"><span class="mono">0014</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0014-assistant-access-over-mcp.md">AI-assistenter via MCP: först bara läsa, sedan bara skriva samma händelser som skärmarna</a> <span class="tag tag-coming">förslag</span></span></li>
+          <li id="adr-0015"><span class="mono">0015</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0015-brand-lool-and-the-lool-ing-organisation.md">Varumärket LooL och organisationen lool-ing</a></span></li>
+          <li id="adr-0016"><span class="mono">0016</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0016-fresh-start-with-clean-history.md">Nystart med ren historik</a></span></li>
+          <li id="adr-0017"><span class="mono">0017</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0017-one-app-monorepo.md">Repon: appen i ett repo, SportIdent-biblioteket för sig</a></span></li>
+          <li id="adr-0018"><span class="mono">0018</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0018-where-work-lives.md">Var arbetet finns: ärenden för det som ska göras, beslut och regler i repot</a></span></li>
+          <li id="adr-0019"><span class="mono">0019</span><span><a hreflang="en" href="https://github.com/lool-ing/lool/blob/main/docs/decisions/0019-guess-your-time.md">"Gissa din tid": en tävlingsform där löparna rankas efter hur nära de kommer sin egen gissning</a></span></li>
+        </ol>
+        <!-- /adr-list -->
+      </section>
+
+      <section id="roadmap" class="section major">
+        <h2>Roadmap</h2>
+        <p>Kortversionen av roadmapen. Arbetet ligger som ärenden på GitHub.</p>
+        <div class="cols">
+          <div>
+            <h3><span class="tag tag-ok">Klart</span></h3>
+            <ul class="list">
+            <li>Läser SI-brickor (SI5 till SIAC) med BSM7/8 eller minireadern BSF7/BSF8 och skriver kvitto, bland annat Skogis för barn</li>
+              <li>Läser av minnet i kontrollenheter och check-enheter</li>
+            <li>Banimport, direktanmälan, hyrbrickor och registreringsdisk med kö</li>
+            <li>Lottning (SOFT, slump, gemensam start), startlista in och ut som IOF XML 3.0</li>
+            <li>Starttid eller startstämpel per klass, statusarna OK, MP, DNF, DNS, DQ, CANCEL och MAX</li>
+            <li>Kvar i skogen från check-enheten, flera SI-läsare, radiokontroller via ROC</li>
+            <li>Anmälningar från Eventor, startlista och resultat upp till Eventor, liveresultat, MeOS MIP/MOP och inloggningskoder för sekretariatet</li>
+            <li>Uppspelning av inspelade tävlingar och en regelmatris mot SOFT 2026</li>
+            <li>Demon på den här sajten: appens egna skärmar på en påhittad tävlingsdag</li>
+            <li>Gissa din tid: löparna gissar sin tid före start, och den som springer närmast vinner, med storbild och fikatavla. Provad på en riktig klubbtävling.</li>
+            </ul>
+          </div>
+          <div>
+            <h3><span class="tag tag-coming">Byggt, inte provat live</span></h3>
+            <ul class="list">
+              <li>Radiokontroller från en jSh.Radio-gateway på USB</li>
+              <li>Servern på en Raspberry Pi 5</li>
+            </ul>
+          </div>
+          <div>
+            <h3><span class="tag tag-plan">Nu</span></h3>
+            <ul class="list">
+              <li>Vilken start- och måltid som räknas: första och sista stämpling, och kontakt- eller AIR+-läge, när SOFT och SPORTident har svarat.</li>
+            </ul>
+            <h3 style="margin-top: 20px"><span class="tag tag-plan">Senare</span></h3>
+            <ul class="list">
+            <li>Tydligare skärmar: hjälp där den behövs, fel i klartext, mörkt tema</li>
+            <li>Sekretariat och stationer: saknad stämpling från stationens backup, läsare ihop med skrivare</li>
+            <li>Resultat som på liveresultat</li>
+            <li>Tävlingsdagen: hyrbrickslådan skannas på morgonen och stäms av på kvällen, tävlingsledarens beslut, checklista, backup</li>
+            <li>Radio: fler stämplingskällor, larm och täckning per enhet i vakthunden, stämplingslogg, SIRAP</li>
+            <li>Lottning: krockkontroll, rester av startval, reservlista</li>
+            <li>Eventor och fakturering, regelverk per förbund</li>
+            <li>Barnens målgång: en ny Skogis med 15 tecknade figurer, provad på en tävling, och föräldraanmälan via QR-kod</li>
+            </ul>
+          </div>
+        </div>
+        <div class="actions" style="margin-top: 20px">
+          <a class="btn" href="https://github.com/lool-ing/lool/issues">Hela roadmapen</a>
+        </div>
+      </section>
+
+      <section id="teknik" class="section major">
+        <h2>Teknik och standarder</h2>
+        <div class="cols">
+          <div>
+            <h3>Servern vid målet</h3>
+            <ul class="list">
+              <li>Node.js 26, Fastify (REST och WebSocket)</li>
+              <li>SQLite via better-sqlite3 och Drizzle</li>
+              <li>serialport för SI-läsaren</li>
+              <li>ESC/POS till kvittoskrivaren</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Skärmarna</h3>
+            <ul class="list">
+              <li>SvelteKit och Svelte 5, statiskt byggd</li>
+              <li>i18next, svenska och engelska</li>
+              <li>Tester med node:test, Vitest och Playwright</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Standarder</h3>
+            <ul class="list">
+              <li>IOF XML 3.0 in och ut</li>
+              <li>Eventor: anmälningar, löpardatabas och uppladdning</li>
+              <li>Liveresultat, MeOS MIP och MOP</li>
+              <li>Banor som IOF XML 3.0 från Condes, Purple Pen, OCAD eller annat banprogram</li>
+              <li>ROC för radiokontroller, med en vakthund som varnar när en kontroll tystnar</li>
+              <li>jSh.Radio-gateway på USB, inte provad mot riktig utrustning; SIRAP planerat</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Hårdvara</h3>
+            <ul class="list">
+              <li>SI-läsare via USB: BSM7/8 och minireadern BSF7 eller BSF8, provade med BSF7 och BSF8</li>
+              <li>Brickor SI5/6/8/9/10/11 och SIAC</li>
+              <li>Kontrollenheter: minnet läses av, direkt eller genom minireadern, provat med BSF8 och BSF9; Kvar i skogen läser check-enheten på samma sätt. SI-biblioteket kan också ställa tiden i enheterna, men det finns inte i LooL:s skärmar än.</li>
+              <li>Kvittoskrivare Epson TM-T20IV över USB och nätverk, använd på en riktig tävling; Star TSP143 stöds</li>
+              <li>Raspberry Pi 5 i klubblådan, inte provad än</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="bidra" class="section major">
+        <h2>Bidra</h2>
+        <p>Koden är öppen under AGPL-3.0-or-later och SI-biblioteket under MIT. Ärenden och idéer finns på GitHub, och README:n visar hur du kör LooL på din egen dator. AGENTS.md är instruktionerna för alla som ändrar koden, människor och AI-assistenter, och tabellen där säger vilket beslut du ska läsa innan du rör ett visst område.</p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/lool-ing/lool#kom-igång">Kom igång</a>
+          <a class="btn" href="https://github.com/lool-ing/lool/blob/main/AGENTS.md">AGENTS.md</a>
+          <a class="btn" href="https://github.com/lool-ing/lool/issues">Ärenden</a>
+          <a class="btn" href="https://github.com/lool-ing/sportident">SI-biblioteket</a>
+        </div>
+      </section>
+
+      <section id="vem" class="section">
+        <h2 class="small">Vem bygger</h2>
+        <p>Jag heter Jonas Hagberg, är certifierad IT-arkitekt och bygger LooL på kvällar och helger. Koden skrivs tillsammans med AI-assistenter, men arkitekturen, besluten och kraven är mina och står i repot.</p>
+        <div class="actions">
+          <a class="btn" href="../#om">Mer om mig på startsidan</a>
+        </div>
+      </section>
+
+      <section id="namnet" class="section">
+        <h2 class="small">Namnet</h2>
+        <p>LooL heter som skogens tystaste löpare: Lo, lodjuret, Sveriges enda vilda katt. Med lodjursögon ser den varje stämpling, första som sista, och inget slipper förbi vid målet. Läs namnet baklänges, eller håll det mot en spegel: det är fortfarande samma namn.</p>
+        <figure class="mirror">
+          <img src="../brand/lool-wordmark-forest.svg" alt="LooL" width="141" height="60" />
+          <img class="flipped" src="../brand/lool-wordmark-forest.svg" alt="LooL i spegeln, likadan" width="141" height="60" />
+          <figcaption>Loggan och dess spegelbild.</figcaption>
+        </figure>
+        <p>Båda L:en i loggan står med punkten vid foten, precis som symbol 12.11 i kontrollbeskrivningen: kontrollen sitter vid foten. Två fötter på jorden, två ögon i skogen. Och ja, det är ett LoL med ögon.</p>
+        <p>Orientering ska vara roligt, även för den som sitter i sekretariatet. Byggt av en ingenjör som hellre lullar än stressar, därav lool.ing.</p>
+      </section>
+
+      <section class="section major">
+        <h2>Prova själv</h2>
+        <p>Demon kör appens egna skärmar på en påhittad tävlingsdag. Du kan inte ändra något.</p>
+        <div class="actions" style="margin-top: 20px">
+          <a class="btn btn-primary" href="../app/">Prova demon</a>
+          <a class="btn" href="../speaker-demo/">Speakerdemon</a>
+          <a class="btn" href="https://github.com/lool-ing/lool">LooL på GitHub</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="foot">
+    <div class="wrap">
+      <div>
+        <img src="../brand/lool-wordmark-cream.svg" alt="LooL" width="76" height="32" />
+        <p>AGPL-3.0-or-later. SPORTident är ett varumärke som tillhör SPORTident GmbH. LooL är ett fristående projekt utan koppling till eller godkännande från SPORTident.</p>
+      </div>
+      <nav aria-label="Sidfot">
+        <a href="../">Startsidan</a>
+        <a href="https://github.com/lool-ing/lool">GitHub</a>
+        <a href="../app/">Prova demon</a>
+        <a href="../speaker-demo/">Speakerdemon</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

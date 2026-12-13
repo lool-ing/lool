@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Authored for lool. Not ported from upstream. -->
+<!--
+  GitHub Pages serves this page for any address it has no file for. The app
+  demo (app/) is one page for every screen, so a reload of a screen, or a
+  link to one, lands here: it goes back to the demo's page with the screen
+  in ?to=, and the demo (apps/web/src/demo/app/start.ts) puts it back.
+-->
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sidan finns inte – LooL</title>
+    <script>
+      const p = location.pathname;
+      const i = p.indexOf('/app/');
+      if (i >= 0)
+        location.replace(
+          p.slice(0, i + 5) + '?to=' + encodeURIComponent(p.slice(i + 4) + location.search)
+        );
+    </script>
+  </head>
+  <body>
+    <p>Sidan finns inte.</p>
+  </body>
+</html>

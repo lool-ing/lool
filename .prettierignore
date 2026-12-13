@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+pnpm-lock.yaml
+
+# Markdown with code identifiers that prettier would escape.
+docs/compliance/
+
+# NDJSON (one object per line), not a JSON file.
+apps/edge/src/si/__fixtures__/bench/*.expected.json
+
+# Generated demo dataset, kept on one line.
+
+# Written by lake (Lean): the manifest like a lockfile, and its build and
+# dependency checkouts (Mathlib and the rest).
+verify/lean/lake-manifest.json
+verify/lean/.lake/

@@ -1,0 +1,75 @@
+{
+  "name": "@lool-ing/edge",
+  "version": "0.1.0",
+  "description": "LooL — orienteering competition server for the arena LAN (SportIdent readout, SQLite event log, web app). Installs the `lool` binary via `npm install -g`.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "main": "./dist/server.cjs",
+  "exports": {
+    ".": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.mjs",
+      "require": "./dist/server.cjs"
+    }
+  },
+  "bin": {
+    "lool": "./dist/bin/lool.cjs"
+  },
+  "scripts": {
+    "build": "tsup && mkdir -p dist/xml dist/print && cp src/xml/IOF.xsd dist/xml/IOF.xsd && cp -r src/print/guess-art dist/print/",
+    "dev": "tsx watch src/bin/lool.ts",
+    "test": "node --test --test-reporter=spec --import tsx 'src/**/*.test.ts' 'scripts/**/*.test.ts'",
+    "test:watch": "node --test --watch --test-reporter=spec --import tsx 'src/**/*.test.ts' 'scripts/**/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "db:generate": "drizzle-kit generate",
+    "pack:tarball": "bash scripts/build-tarball.sh"
+  },
+  "files": [
+    "dist",
+    "drizzle",
+    "systemd",
+    "udev",
+    "README.md",
+    "NOTICE.md"
+  ],
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/sensible": "^6.0.8",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
+    "@types/yazl": "^3.3.1",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "fast-xml-parser": "^5.12.1",
+    "fastify": "^5.12.8",
+    "fastify-plugin": "^6.0.1",
+    "node-thermal-printer": "^4.6.1",
+    "saxes": "6.0.0",
+    "serialport": "^13.0.0",
+    "sharp": "^0.35.6",
+    "xmllint-wasm": "^5.3.0",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@lool-ing/shared-types": "workspace:*",
+    "@lool-ing/sportident": "^0.2.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "@types/yauzl": "^3.4.0",
+    "drizzle-kit": "^0.31.11",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "ws": "^8.23.2"
+  }
+}

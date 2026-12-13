@@ -1,0 +1,27 @@
+{
+  "name": "@lool-ing/mirror",
+  "version": "0.1.0",
+  "description": "LooL — public read mirror: a poller that copies public results from the edge into a file, and a server that publishes only that file.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "bin": {
+    "lool-mirror": "./src/cli.ts"
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec --import tsx 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src public"
+  },
+  "dependencies": {
+    "@lool-ing/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
+  }
+}
