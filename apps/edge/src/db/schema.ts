@@ -381,8 +381,8 @@ export type EventPayload =
     }
   | {
       // A control's clock set to the competition clock: read, write, read
-      // back. outcome 'unknown': the station never confirmed the write;
-      // offset_ms is then the clock read afterwards, or null.
+      // back. outcome 'unknown': the write may or may not have taken (no
+      // reply, or no read-back); offset_ms is then a later read, or null.
       event_type: 'station_clock_set';
       station_code: number;
       offset_before_ms: number;
