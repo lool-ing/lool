@@ -113,6 +113,8 @@ describe('event code roles', () => {
     ['POST', `${C}/lottning/${CLS}`, {}],
     ['POST', `${C}/start-times/undo`, { node_id: 'n', local_seq: 1 }],
     ['POST', `${C}/unread-dns`],
+    ['POST', `${C}/station-clock/check`],
+    ['POST', `${C}/station-clock/set`],
     ['POST', `${C}/eventor/push-results`],
     ['PATCH', `${C}/liveresultat/credentials`, { liveresultat_id: '1', liveresultat_pwd: 'x' }],
     ['PATCH', C, { name: 'Ny' }],
