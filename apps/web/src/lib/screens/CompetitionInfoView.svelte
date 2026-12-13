@@ -736,9 +736,7 @@
   .info-view {
     display: grid;
     gap: var(--space-lg);
-    padding: var(--space-lg);
     max-width: 960px;
-    margin: 0 auto;
     position: relative;
   }
   .info-head h1 {
