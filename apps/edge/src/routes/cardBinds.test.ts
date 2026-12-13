@@ -620,6 +620,51 @@ describe('a card change that takes a result away is refused until it is confirme
     assert.equal(statusOf(EVA), 'OK');
   });
 
+  test('"Ändra" clearing the card logs it, the log gives the row, and the undo brings the card and the result back', async () => {
+    readNow(OLD);
+    // A replay of the log: the runner's newest card event gives the card.
+    const cardInLog = (): number | null | undefined => {
+      const last = ctx.handle.db
+        .select()
+        .from(events)
+        .all()
+        .sort((a, b) => a.localSeq - b.localSeq)
+        .map((e) => e.payload as EventPayload)
+        .filter(
+          (p) =>
+            (p.event_type === 'card_bound' || p.event_type === 'card_unbound') &&
+            p.competitor_id === EVA
+        )
+        .at(-1);
+      if (last === undefined) return undefined;
+      return last.event_type === 'card_bound' ? last.card_number : null;
+    };
+    const seen = (await edit({ card_number: null })).json().lose_result;
+    const done = await edit({ card_number: null, lose_result: seen });
+    assert.equal(done.statusCode, 200, done.body);
+    assert.equal(cardOf(EVA), null);
+    const cleared = ctx.handle.db
+      .select()
+      .from(events)
+      .all()
+      .find((e) => e.eventType === 'card_unbound');
+    assert.ok(cleared, 'the cleared card is in the event log');
+    assert.deepEqual(cleared.payload, {
+      event_type: 'card_unbound',
+      competitor_id: EVA,
+      card_number: OLD,
+    });
+    assert.equal(cardInLog(), cardOf(EVA));
+
+    const back = await undo(ctx.app, { node_id: cleared.nodeId, local_seq: cleared.localSeq });
+    assert.equal(back.statusCode, 201, back.body);
+    assert.equal(cardOf(EVA), OLD);
+    assert.equal(statusOf(EVA), 'OK');
+    assert.equal(cardInLog(), cardOf(EVA));
+    const again = await undo(ctx.app, { node_id: cleared.nodeId, local_seq: cleared.localSeq });
+    assert.equal((again.json() as { error: string }).error, 'already_undone');
+  });
+
   test('a runner who has not read out, or whose reads are from before the race: no question', async () => {
     assert.equal((await edit({ card_number: NEW })).statusCode, 200);
     assert.equal((await replace({ card_number: OLD })).statusCode, 200);
