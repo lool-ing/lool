@@ -82,6 +82,7 @@ import registerPrognosRoutes from './routes/prognos.ts';
 import { scheduleAutoStart } from './race/commonStart.ts';
 import registerEventorPushRoutes from './routes/eventorPush.ts';
 import registerCheckunitRoutes from './routes/checkunit.ts';
+import registerStationClockRoutes from './routes/stationClock.ts';
 import registerEventCodesRoutes from './routes/event-codes.ts';
 import registerAccessRoute, { EVENT_CODE_COOKIE } from './routes/access.ts';
 import { LOGGER_REDACT_OPTIONS, LOGGER_SERIALIZERS } from './log/redact.ts';
@@ -414,6 +415,8 @@ export async function buildServer(opts: BuildServerOpts = {}): Promise<FastifyIn
     // Kvar-i-skogen check-unit backup readout.
     // POST /api/competitions/:id/checkunit/snapshot.
     await app.register(registerCheckunitRoutes);
+    // Control clocks before a race. /api/competitions/:id/station-clock[/check|/set].
+    await app.register(registerStationClockRoutes);
     // Admin event-code routes (localhost-only).
     // POST/GET /api/competitions/:id/event-codes, POST revoke.
     await app.register(registerEventCodesRoutes);
