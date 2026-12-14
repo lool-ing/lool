@@ -280,7 +280,7 @@ describe('StationClockView', () => {
     expect(row()).toContain('tidigare, i dag');
   });
 
-  it("ages readings by the edge's clock, not this browser's", async () => {
+  it("ages readings by the edge's clock, measured again with each answer", async () => {
     const at = Date.now() - 60_000; // a minute ago here, three days ago on the edge
     const set = {
       event_type: 'station_clock_set',
@@ -300,21 +300,28 @@ describe('StationClockView', () => {
       course_controls: [31],
       now_ms: Date.now() + 3 * 86_400_000,
     };
-    global.fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify(list), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-    ) as unknown as typeof fetch;
+    // Another unit read later: its time says the edge's clock was set right.
+    const other = { ...set, event_type: 'station_clock_checked', serial_number: 8 };
+    global.fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const body = init?.method === 'POST' ? { ...other, at_ms: Date.now() } : list;
+      return new Response(JSON.stringify({ reader_mode_unknown: false, ...body }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
     component = mount(StationClockView, { target: document.body, props: { competitionId: 'c1' } });
-    for (let i = 0; i < 6; i++) {
-      await Promise.resolve();
-      await tick();
-    }
-    flushSync();
-    expect(document.querySelector('[data-testid="clocks-row"]')!.textContent).toContain(
-      'dags att ställa'
-    );
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+        await tick();
+      }
+      flushSync();
+    };
+    await settle();
+    const first = () => document.querySelector('[data-testid="clocks-row"]')!.textContent;
+    expect(first()).toContain('dags att ställa');
+    document.querySelector<HTMLElement>('[data-testid="clocks-check"]')!.click();
+    await settle();
+    expect(first()).toContain('stämmer');
   });
 });

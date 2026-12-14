@@ -57,6 +57,11 @@
   let edgeSkewMs = 0;
   let now = $state(Date.now());
   const edgeNow = (): number => Date.now() + edgeSkewMs;
+  /** An edge time just given (a list, a new entry): measure the skew again. */
+  function edgeSaid(ms: number): void {
+    edgeSkewMs = ms - Date.now();
+    now = ms;
+  }
   let error = $state<string | null>(null);
   let readerMode = $state(false);
   /** Automatic mode asked to run, and its loop still running. */
@@ -136,6 +141,7 @@
       const entry = answer as StationClockEntry;
       readerMode = reader_mode_unknown;
       entries = [...entries, entry];
+      edgeSaid(entry.at_ms);
       last = entry;
       error = null;
       const now = clock_offset_min_now ?? entry.clock_offset_min;
@@ -170,8 +176,9 @@
   async function newRound(): Promise<void> {
     busy = 'round';
     try {
-      entries = [...entries, await startStationClockRound(competitionId)];
-      now = edgeNow();
+      const round = await startStationClockRound(competitionId);
+      entries = [...entries, round];
+      edgeSaid(round.at_ms);
       last = ended = error = null;
     } catch (err) {
       error = userMessage(err);
@@ -216,6 +223,7 @@
           if (probe.event_type) {
             // A unit set this run no longer agrees: the edge recorded it.
             entries = [...entries, probe as StationClockEntry];
+            edgeSaid(probe.at_ms!);
             last = probe as StationClockEntry;
           }
           readerMode = reader_mode_unknown;
@@ -266,8 +274,7 @@
         course_controls: courseCodes,
         now_ms: nowMs,
       } = await listStationClocks(competitionId));
-      edgeSkewMs = (nowMs ?? Date.now()) - Date.now();
-      now = edgeNow();
+      edgeSaid(nowMs ?? Date.now());
       return true;
     } catch (err) {
       error = userMessage(err);
