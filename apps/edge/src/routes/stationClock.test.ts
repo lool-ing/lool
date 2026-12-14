@@ -70,15 +70,20 @@ class MockControl {
   swap: { cmd: number; to: Unit } | null = null;
   /** Called as SET_TIME arrives, before it is answered or dropped. */
   onSet = (): void => {};
-  sendMessage(message: SiMessageWithoutMode): Promise<number[][]> {
+  /** Drop this many SET_MS direct (the library tries again). */
+  dropDirect = 0;
+  /** Awaited as each SET_MS direct arrives: the reader going back. */
+  onDirect = async (): Promise<void> => {};
+  async sendMessage(message: SiMessageWithoutMode): Promise<number[][]> {
     const { command, parameters } = message;
     if (command === proto.cmd.SET_TIME) this.onSet();
     if (this.fail.has(command)) return Promise.reject(new Error('timed out (mock)'));
     const { serial, code, mode } = this.unit;
     let reply: number[] = [];
     if (command === proto.cmd.SET_MS) {
-      if (this.failDirect && parameters[0] === proto.P_MS_DIRECT) {
-        return Promise.reject(new Error('timed out (mock)'));
+      if (parameters[0] === proto.P_MS_DIRECT) {
+        await this.onDirect();
+        if (this.failDirect || this.dropDirect-- > 0) throw new Error('timed out (mock)');
       }
       reply = [command, 3, 0, 10, parameters[0]!];
     } else if (command === proto.cmd.GET_SYS_VAL) {
@@ -523,6 +528,39 @@ describe('station clock', () => {
       res.json().entries.map((e: { event_type: string }) => e.event_type),
       ['station_clock_set', 'station_clock_checked']
     );
+  });
+
+  test("a step in this computer's clock while the reader goes back: the write stands, not its reading", async (t) => {
+    const real = Date.now;
+    t.after(() => (Date.now = real));
+    for (const [action, jump, drops] of [
+      ['set', 1_000, 0],
+      ['set', -1_000, 0],
+      ['set', 1_000, 1],
+      ['set', -1_000, 1],
+      ['check', 1_000, 1],
+    ] as const) {
+      let step = 0;
+      Date.now = () => real() + step;
+      let directs = 0;
+      control.dropDirect = drops;
+      control.onDirect = async () => {
+        if (++directs === drops + 1) step = jump; // at the last SET_MS direct
+      };
+      const body = (await post(action)).json();
+      const label = `${action} ${jump} ${drops}`;
+      assert.deepEqual([body.offset_ms, body.uncertainty_ms], [null, null], label);
+      if (action === 'set') assert.equal(body.outcome, 'unverified', label);
+    }
+    assert.equal(control.sets, 4); // each written once
+  });
+
+  test('a long, steady return to direct mode leaves the reading as it was', async () => {
+    control.dropDirect = 1;
+    control.onDirect = () => new Promise((resolve) => setTimeout(resolve, 300));
+    const body = (await post('set')).json();
+    assert.equal(body.outcome, 'set');
+    near(body.offset_ms, 0);
   });
 
   test('GET lists in the order recorded across node ids', async () => {
