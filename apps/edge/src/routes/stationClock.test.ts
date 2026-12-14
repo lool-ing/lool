@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 
 import { buildServer } from '../server.ts';
+import { insertEvent } from '../si/eventInserter.ts';
 import { openDatabase, type DbHandle } from '../db/index.ts';
 import { ensureNodeId } from '../db/node-id.ts';
 import { competitions, controls, courseControls, courses, events } from '../db/schema.ts';
@@ -498,6 +499,24 @@ describe('station clock', () => {
       res.json().entries.map((e: { event_type: string }) => e.event_type),
       ['station_clock_set', 'station_clock_checked']
     );
+  });
+
+  test('GET lists in the order recorded across node ids', async () => {
+    await post('set');
+    await post('set');
+    const check = {
+      event_type: 'station_clock_checked' as const,
+      station_code: CODE,
+      offset_ms: 9,
+      uncertainty_ms: 40,
+      clock_offset_min: localMin + 60,
+    };
+    insertEvent(handle, 'another-node', 'station_clock_checked', Date.now(), check, id, {
+      source: 'screen',
+      actor: 'local',
+    });
+    const res = await app.inject({ method: 'GET', url: `/api/competitions/${id}/station-clock` });
+    assert.equal(res.json().entries.at(-1).offset_ms, 9);
   });
 
   test('GET for a competition that does not exist: 404', async () => {
