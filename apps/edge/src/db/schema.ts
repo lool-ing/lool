@@ -398,6 +398,7 @@ export type EventPayload =
       mode?: number | null;
       // Another unit laid on during the set: it too may have taken the time.
       found_serial_number?: number;
+      found_station_code?: number | null;
       offset_before_ms: number | null;
       offset_ms: number | null;
       uncertainty_ms: number | null;

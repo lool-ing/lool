@@ -1905,6 +1905,7 @@ export type StationClockEntry = {
       offset_before_ms: number | null;
       /** Another unit laid on during the set: it too may have taken the time. */
       found_serial_number?: number;
+      found_station_code?: number | null;
       /** 'unverified': confirmed, not read back; 'unknown': not confirmed. */
       outcome: 'set' | 'unverified' | 'unknown';
     }
@@ -1939,8 +1940,9 @@ export function probeStationClock(competitionId: string): Promise<{
   station_code: number;
   serial_number: number;
   mode: number;
-  offset_ms: number;
-  uncertainty_ms: number;
+  /** Null: the unit answered, but its clock cannot be read. */
+  offset_ms: number | null;
+  uncertainty_ms: number | null;
   clock_offset_min: number;
   reader_mode_unknown: boolean;
 }> {

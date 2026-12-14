@@ -99,7 +99,10 @@ export function clockRows(
       const other = rows.get(`unit ${found}`);
       rows.set(`unit ${found}`, {
         key: `unit ${found}`,
-        code: other?.code ?? null,
+        code:
+          (e.event_type === 'station_clock_set' ? e.found_station_code : null) ??
+          other?.code ??
+          null,
         serial: found,
         mode: other?.mode ?? null,
         set: other?.set ?? null,

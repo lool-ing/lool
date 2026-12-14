@@ -1652,5 +1652,6 @@
   "clocks.notWritten": "The control did not answer properly, so nothing was written. Turn or move it on the reader and try again.",
   "clocks.role.unit": "Unit",
   "clocks.readFailed": "The read failed or was too uncertain. Read the clock again.",
-  "clocks.noSerial": "The answer has no serial number for the unit, so LooL cannot tell units apart. Reload the page."
+  "clocks.noSerial": "The answer has no serial number for the unit, so LooL cannot tell units apart. Reload the page.",
+  "clocks.unreadable": "The control answers, but its clock cannot be read (perhaps never set). Set it with Start."
 }
