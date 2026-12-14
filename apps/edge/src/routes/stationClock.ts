@@ -36,7 +36,7 @@
 // reads need a reconnect.
 
 import type { FastifyInstance } from 'fastify';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
   ClockReadBackError,
   ClockUnreadableError,
@@ -93,8 +93,9 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       .select({ payload: events.payload, at: events.eventTimeMs })
       .from(events)
       .where(and(eq(events.competitionId, req.params.id), inArray(events.eventType, [...TYPES])))
-      // The order recorded, not the wall clock: this computer's may have been set back.
-      .orderBy(asc(events.localSeq))
+      // The order inserted, not the wall clock (it may have been set back) nor
+      // local_seq (it counts per node id).
+      .orderBy(sql`rowid`)
       .all();
     const codes = app.loolDb.db
       .selectDistinct({ code: controls.code })
