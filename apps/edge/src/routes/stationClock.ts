@@ -246,7 +246,9 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
             try {
               // The unit beeps (SIGNAL, in the same session) only when the
               // library approves the set and its time agrees: the green row's
-              // limit. A clock step after that beep still makes it 'unverified'.
+              // limit. stepped() watches the whole call, the library only the
+              // write to its read-back: a step outside that (say after the
+              // beep) gives a beeping unit an 'unverified' set.
               const signal = { signal: true, signalWithinMs: CLOCK_AGREE_MS };
               const t = await run(() =>
                 setCoupledStationTime(
