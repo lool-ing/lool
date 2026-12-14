@@ -130,13 +130,15 @@ export function clockRows(
 }
 
 /** How many of `codes` agree: every control with the code agrees (a spare
- * too). Units with another role do not count, nor rows read before LooL
- * kept serial numbers once a unit with the code has one. */
+ * too). Units with another role do not count, nor a row with no serial
+ * number (read before LooL kept them) older than every unit with one. */
 export function codesDone(rows: ClockRow[], codes: readonly number[]): number {
   return codes.filter((code) => {
     const units = rows.filter((r) => r.code === code && roleOf(r.mode) === 'control');
     const known = units.filter((r) => r.serial !== null);
-    const judged = known.length > 0 ? known : units;
+    const newest = Math.max(...known.map((r) => r.at_ms));
+    const judged =
+      known.length > 0 ? units.filter((r) => r.serial !== null || r.at_ms > newest) : units;
     return judged.length > 0 && judged.every((r) => r.state === 'agrees');
   }).length;
 }
@@ -184,6 +186,7 @@ export const NOTHING_WRITTEN = new Set(['station_asleep', 'station_changed', 'no
 
 /** Probe answers after which the run cannot go on. */
 const STOP = new Set([
+  'offset_changed',
   'reader_mode',
   'no_reader',
   'several_readers',

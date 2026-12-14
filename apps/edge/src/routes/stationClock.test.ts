@@ -455,6 +455,7 @@ describe('station clock', () => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.json().station_code, CODE);
     assert.equal(res.json().serial_number, 1001);
+    assert.equal(res.json().clock_offset_min, localMin + 60);
     near(res.json().offset_ms, -HOUR);
     assert.equal(logged().length, 0);
   });

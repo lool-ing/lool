@@ -153,7 +153,13 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                 uncertainty_ms: t.uncertaintyMs,
               };
               // Waiting for a set control to be taken away: not a check.
-              if (action === 'probe') return { ...unit, reader_mode_unknown: readerModeUnknown };
+              if (action === 'probe') {
+                return {
+                  ...unit,
+                  clock_offset_min: clockOffsetMin,
+                  reader_mode_unknown: readerModeUnknown,
+                };
+              }
               payload = {
                 event_type: 'station_clock_checked',
                 ...unit,

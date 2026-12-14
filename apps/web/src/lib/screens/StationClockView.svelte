@@ -164,9 +164,16 @@
       set: (serial) => send('set', serial),
       probe: async () => {
         try {
-          const { reader_mode_unknown, serial_number } = await probeStationClock(competitionId);
-          readerMode = reader_mode_unknown;
-          return reader_mode_unknown ? 'reader_mode' : (serial_number ?? 'no_serial');
+          const probe = await probeStationClock(competitionId);
+          readerMode = probe.reader_mode_unknown;
+          if (readerMode) return 'reader_mode';
+          if (clockOffsetMin !== null && probe.clock_offset_min !== clockOffsetMin) {
+            // The units set this run were set to another competition clock.
+            clockOffsetMin = probe.clock_offset_min;
+            error = t('clocks.offsetChanged');
+            return 'offset_changed';
+          }
+          return probe.serial_number ?? 'no_serial';
         } catch (err) {
           return errorCode(err);
         }
@@ -330,7 +337,9 @@
           {#each rows as row (row.key)}
             <tr data-testid="clocks-row" class:ok={row.state === 'agrees'}>
               <td class="num">
-                {roleOf(row.mode) === 'control' ? row.code : unitName(row.code, row.mode)}
+                {row.code !== null && roleOf(row.mode) === 'control'
+                  ? row.code
+                  : unitName(row.code, row.mode)}
                 {#if row.serial !== null}
                   <span class="unit">{t('clocks.serial', { serial: row.serial })}</span>
                 {/if}

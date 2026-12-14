@@ -70,6 +70,7 @@ const PROBE = {
   mode: 0x32,
   offset_ms: 10,
   uncertainty_ms: 40,
+  clock_offset_min: 60,
   reader_mode_unknown: false,
 };
 

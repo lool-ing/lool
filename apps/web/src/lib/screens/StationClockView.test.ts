@@ -32,7 +32,13 @@ describe('StationClockView', () => {
       at_ms: Date.UTC(2026, 11, 13, 9, 0),
       reader_mode_unknown: false,
     };
-    const probe = { station_code: 31, serial_number: 7, mode: 0x32, offset_ms: 4_000 };
+    const probe = {
+      station_code: 31,
+      serial_number: 7,
+      mode: 0x32,
+      offset_ms: 4_000,
+      clock_offset_min: 60,
+    };
     global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const list = { entries: [], clock_offset_min: 60, course_controls: [31, 45] };
       const url = String(input);

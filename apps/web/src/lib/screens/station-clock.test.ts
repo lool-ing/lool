@@ -25,7 +25,7 @@ const set = (
   before: number,
   after: number | null,
   at: number,
-  outcome: 'set' | 'unknown' = 'set'
+  outcome: 'set' | 'unverified' | 'unknown' = 'set'
 ): StationClockEntry => ({
   ...base,
   event_type: 'station_clock_set',
@@ -114,6 +114,13 @@ describe('clockRows', () => {
       [31, 7, 'unknown'],
       [32, 8, 'unknown'],
     ]);
+  });
+
+  it('a later uncertain set with only a code blocks the code; an older row does not', () => {
+    const green = { ...set(31, 5_000, 10, 2), serial_number: 7 };
+    const vague = { ...set(31, 0, null, 3, 'unverified'), serial_number: null };
+    expect(codesDone(clockRows([green, vague], 60, [31]), [31])).toBe(0);
+    expect(codesDone(clockRows([check(31, 4_000, 1), green], 60, [31]), [31])).toBe(1);
   });
 
   it('a finish unit with a course code neither counts for the control nor hides it', () => {
@@ -305,6 +312,14 @@ describe('autoSet', () => {
     await autoSet(rd.deps);
     expect(rd.calls).toEqual(['probe', 'set 1', 'probe', 'probe', 'probe']);
     expect(rd.done).toEqual([31]);
+  });
+
+  it.each(['offset_changed', 'no_serial'])('a probe answered %s stops it', async (answer) => {
+    const rd = reader(() => {});
+    rd.r.on = unit31();
+    rd.deps.done = () => (rd.r.answers = [answer]);
+    expect(await autoSet(rd.deps)).toEqual({ error: answer });
+    expect(rd.calls).toEqual(['probe', 'set 1', 'probe']);
   });
 
   it('a probe with the reader in doubt stops it', async () => {
