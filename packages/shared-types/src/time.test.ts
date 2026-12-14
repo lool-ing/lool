@@ -8,6 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  clockReading,
   clockToEpochMs,
   competitionClockOffsetMin,
   defaultClockOffsetMin,
@@ -149,5 +150,15 @@ describe('finishAfterStartMs', () => {
     const start = clockToEpochMs('2026-10-03', hms('10:00'), 120);
     assert.equal(finishAfterStartMs(hms('09:59'), start, 120), null);
     assert.equal(finishAfterStartMs(hms('10:00'), start, 120), start);
+  });
+});
+
+describe('clockReading', () => {
+  test('agrees within 500 ms all uncertainty included, off only clearly beyond', () => {
+    assert.equal(clockReading(460, 40), 'agrees');
+    assert.equal(clockReading(-480, 40), 'unknown'); // 440–520: either side
+    assert.equal(clockReading(560, 40), 'off');
+    assert.equal(clockReading(540, 40), 'unknown'); // 500 exactly: not clearly beyond
+    assert.equal(clockReading(null, 40), 'unknown');
   });
 });

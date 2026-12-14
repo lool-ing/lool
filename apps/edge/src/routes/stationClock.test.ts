@@ -488,6 +488,30 @@ describe('station clock', () => {
     assert.equal(logged().length, 0);
   });
 
+  test('probe: a unit set this run that reads off or not at all is recorded by that probe', async () => {
+    // Off by an hour, but not named as set this run: nothing recorded.
+    assert.equal((await post('probe', { done_serials: [1002] })).json().event_type, undefined);
+    const off = (await post('probe', { done_serials: [1001] })).json();
+    assert.equal(off.event_type, 'station_clock_checked');
+    near(off.offset_ms, -HOUR);
+    assert.equal(logged().length, 1);
+
+    await post('set');
+    const agrees = (await post('probe', { done_serials: [1001] })).json();
+    assert.equal(agrees.event_type, undefined);
+    assert.equal(logged().length, 2);
+
+    control.unset = true;
+    const unread = (await post('probe', { done_serials: [1001] })).json();
+    assert.deepEqual([unread.event_type, unread.offset_ms], ['station_clock_checked', null]);
+    assert.equal(logged().length, 3);
+
+    for (const done_serials of [1001, ['x'], [-1]]) {
+      const res = await post('probe', { done_serials });
+      assert.deepEqual([res.statusCode, res.json().error], [400, 'invalid_done_serials']);
+    }
+  });
+
   test("GET lists in the order recorded, though this computer's clock was set back", async (t) => {
     const now = Date.now();
     t.mock.timers.enable({ apis: ['Date'], now });
