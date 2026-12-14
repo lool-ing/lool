@@ -30,8 +30,8 @@ export interface ClockRow {
   offset_ms: number | null;
   /** 'todo': on a course, not read yet. */
   state: ClockState | 'todo';
-  /** When the latest entry was recorded. */
-  at_ms: number;
+  /** The latest entry's place in the log (-1: none). */
+  order: number;
 }
 
 export type Role = 'control' | 'start' | 'finish' | 'clear' | 'check' | 'readout' | 'unit';
@@ -72,14 +72,14 @@ export function clockRows(
   courseCodes: readonly number[] = []
 ): ClockRow[] {
   const rows = new Map<string, ClockRow>();
-  for (const e of entries) {
+  for (const [order, e] of entries.entries()) {
     const serial = e.serial_number ?? null;
     const key =
       serial !== null
         ? `unit ${serial}`
         : e.station_code !== null
           ? `code ${e.station_code}`
-          : `entry ${e.at_ms}`;
+          : `entry ${order}`;
     const was = rows.get(key);
     const offset =
       e.offset_ms === null ? null : e.offset_ms + (e.clock_offset_min - clockOffsetMin) * 60_000;
@@ -88,11 +88,12 @@ export function clockRows(
       key,
       code: e.station_code ?? was?.code ?? null,
       serial,
-      mode: e.mode ?? was?.mode ?? null,
+      // null: the role is unknown now (a unit swapped during a set); absent: not kept then.
+      mode: e.mode === undefined ? (was?.mode ?? null) : e.mode,
       set: confirmed ? e : (was?.set ?? null),
       offset_ms: offset,
       state: stateOf(e, offset),
-      at_ms: e.at_ms,
+      order,
     });
     const found = e.event_type === 'station_clock_set' ? e.found_serial_number : undefined;
     if (found !== undefined) {
@@ -108,7 +109,7 @@ export function clockRows(
         set: other?.set ?? null,
         offset_ms: null,
         state: 'unknown',
-        at_ms: e.at_ms,
+        order,
       });
     }
   }
@@ -124,7 +125,7 @@ export function clockRows(
       set: null,
       offset_ms: null,
       state: 'todo',
-      at_ms: 0,
+      order: -1,
     });
   }
   return [...rows.values()].sort(
@@ -139,9 +140,9 @@ export function codesDone(rows: ClockRow[], codes: readonly number[]): number {
   return codes.filter((code) => {
     const units = rows.filter((r) => r.code === code && roleOf(r.mode) === 'control');
     const known = units.filter((r) => r.serial !== null);
-    const oldest = Math.min(...known.map((r) => r.at_ms));
+    const oldest = Math.min(...known.map((r) => r.order));
     const judged =
-      known.length > 0 ? units.filter((r) => r.serial !== null || r.at_ms > oldest) : units;
+      known.length > 0 ? units.filter((r) => r.serial !== null || r.order > oldest) : units;
     return judged.length > 0 && judged.every((r) => r.state === 'agrees');
   }).length;
 }
@@ -165,22 +166,29 @@ export type AutoNote =
 
 /** Why it ended: stopped, nothing answered for long, an error code, or a set
  * that was not confirmed or does not agree. */
-export type AutoEnd = 'stopped' | 'idle' | { error: string } | { set: StationClockEntry };
+export type AutoEnd =
+  'stopped' | 'idle' | { error: string; entry?: StationClockEntry } | { set: StationClockEntry };
 
 export interface AutoDeps {
   /** A set of unit `expectSerial` only: its entry, or an error code: the
    * edge's, 'failed' when there was no answer, 'reader_mode' when the
    * reader's direct mode is unconfirmed (whatever else the answer said). */
   set(expectSerial: number): Promise<StationClockEntry | string>;
-  /** The serial number of the unit on the reader and whether its clock gave
-   * a reading, or an error code as for `set` ('no_serial': an answer without
-   * one). Records nothing. */
-  probe(): Promise<{ serial: number; read: boolean } | string>;
+  /** The unit on the reader and its clock's offset (null: no reading), or an
+   * error code as for `set` ('no_serial': an answer without a serial
+   * number). Records nothing. */
+  probe(): Promise<Probe | string>;
   sleep(ms: number): Promise<void>;
   running(): boolean;
   note(n: AutoNote): void;
   /** A unit was set and agrees: beep. */
   done(e: StationClockEntry): void;
+}
+
+export interface Probe {
+  serial: number;
+  offset_ms: number | null;
+  uncertainty_ms: number | null;
 }
 
 export const AUTO = { pauseMs: 1000, maxIdle: 30 };
@@ -215,16 +223,21 @@ export async function autoSet(d: AutoDeps, o = AUTO): Promise<AutoEnd> {
     if (!d.running()) break;
     if (typeof p === 'string' && STOP.has(p)) return { error: p };
     const set = typeof p === 'string' ? undefined : done.get(p.serial);
-    if (set && typeof p !== 'string' && p.read) {
-      idle = 0; // a done unit still lies there
+    if (set) {
+      // A done unit still lies there; its clock must still agree. If not, a
+      // read decides, not a second write.
+      const p2 = p as Probe;
+      if (p2.offset_ms === null || !agrees(p2.offset_ms, p2.uncertainty_ms)) {
+        return { error: 'done_changed', entry: set };
+      }
+      idle = 0;
       held = true;
       d.note({ kind: 'swap', entry: set });
-    } else if (typeof p === 'string' || set) {
-      // Nothing answers, the read failed, or a done unit's clock gave no
-      // reading: no sign of what lies there, and nothing to write.
+    } else if (typeof p === 'string') {
+      // Nothing answers, or the read failed: no sign of what lies there.
       if (++idle >= o.maxIdle) return 'idle';
       if (p === 'station_asleep') d.note({ kind: held ? 'place' : 'adjust' });
-      if (typeof p === 'string') held = false;
+      held = false;
     } else {
       held = false;
       const r = await d.set(p.serial);

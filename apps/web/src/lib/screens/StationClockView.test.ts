@@ -84,4 +84,33 @@ describe('StationClockView', () => {
     });
     expect(document.body.textContent).toContain('inte ställd'); // 45, on a course
   });
+
+  it('leaving the screen while Start loads the list sends no probe or set', async () => {
+    let gets = 0;
+    let release: () => void = () => {};
+    const list = { entries: [], clock_offset_min: 60, course_controls: [31] };
+    global.fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== 'POST' && ++gets === 2) {
+        await new Promise<void>((resolve) => (release = resolve)); // Start's reload, held
+      }
+      return new Response(JSON.stringify(list), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    component = mount(StationClockView, { target: document.body, props: { competitionId: 'c1' } });
+    for (let i = 0; i < 6; i++) {
+      await Promise.resolve();
+      await tick();
+    }
+    document.querySelector<HTMLElement>('[data-testid="clocks-start"]')!.click();
+    await tick();
+    void unmount(component);
+    component = null;
+    release();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    const posts = vi.mocked(global.fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(gets).toBe(2);
+    expect(posts).toHaveLength(0);
+  });
 });

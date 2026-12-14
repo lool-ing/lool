@@ -146,6 +146,25 @@ describe('clockRows', () => {
     expect(codesDone(clockRows([finish, green, swapped], 60, [31]), [31])).toBe(0);
   });
 
+  it('the unit read first in a swapped set loses its old role too', () => {
+    const was = { ...check(31, 10, 1), serial_number: 7, mode: 0x04 }; // a finish once
+    const spare = { ...set(31, 3_000, 10, 2), serial_number: 8, mode: 0x32 };
+    const swapped = {
+      ...set(31, 0, null, 3, 'unknown'),
+      serial_number: 7,
+      mode: null,
+      found_serial_number: 32,
+      found_station_code: 32,
+    };
+    expect(codesDone(clockRows([was, spare, swapped], 60, [31]), [31])).toBe(0);
+  });
+
+  it('the log order decides, not the time: a clock set back changes nothing', () => {
+    const green = { ...set(31, 3_000, 10, 50), serial_number: 7 };
+    const later = { ...check(31, 0, 40), serial_number: 7, offset_ms: null };
+    expect(clockRows([green, later], 60, [31])[0]!.state).toBe('unknown');
+  });
+
   it('a finish unit with a course code neither counts for the control nor hides it', () => {
     const finish = { ...check(31, 10, 2), serial_number: 9, mode: 0x04 };
     const rows = clockRows(
@@ -218,7 +237,11 @@ function reader(script: (pauses: number, r: Reader) => void) {
         return { ...e, serial_number: r.on.serial };
       }),
     probe: () =>
-      call('probe', () => (r.on ? { serial: r.on.serial, read: !r.unread } : 'station_asleep')),
+      call('probe', () =>
+        r.on
+          ? { serial: r.on.serial, offset_ms: r.unread ? null : r.on.off, uncertainty_ms: 40 }
+          : 'station_asleep'
+      ),
     sleep: async () => {
       pauses++;
       script(pauses, r);
@@ -257,29 +280,42 @@ describe('autoSet', () => {
   });
 
   it('a unit set this run is never written again, whatever lay between', async () => {
+    const a = unit31(); // one unit: its clock stays as set
     const rd = reader((n, r) => {
       if (n === 1) r.on = null; // a probe that finds nothing
-      if (n === 2) r.on = unit31(); // the same unit, answering again
+      if (n === 2) r.on = a; // the same unit, answering again
       if (n === 3) r.on = unit32();
-      if (n === 4) r.on = unit31();
+      if (n === 4) r.on = a;
       if (n === 6) rd.stop();
     });
-    rd.r.on = unit31();
+    rd.r.on = a;
     await autoSet(rd.deps);
     expect(writes(rd.calls)).toEqual(['set 1', 'set 2']);
     expect(rd.done).toEqual([31, 32]);
   });
 
-  it('a unit whose clock cannot be read is set; once done, such a read is no sign of done', async () => {
-    const rd = reader((n, r) => {
-      if (n === 1) r.unread = true; // after the set: the clock gives no reading
-      if (n === 3) rd.stop();
-    });
+  it('a unit whose clock cannot be read is set', async () => {
+    const rd = reader((n) => n === 1 && rd.stop());
     rd.r.on = unit31();
     rd.r.unread = true; // never set
+    rd.deps.done = (e) => {
+      rd.done.push(e.station_code!);
+      rd.r.unread = false;
+    };
     await autoSet(rd.deps);
     expect(writes(rd.calls)).toEqual(['set 1']);
-    expect(rd.notes.filter((n) => n.kind === 'swap')).toHaveLength(1); // the set's own
+    expect(rd.done).toEqual([31]);
+  });
+
+  it.each([
+    ['gives no reading', (r: Reader) => (r.unread = true)],
+    ['is off', (r: Reader) => (r.on!.off = 3_600_000)],
+  ])('a done unit whose clock then %s ends it: a read decides, not a write', async (_, spoil) => {
+    const rd = reader((n, r) => n === 1 && spoil(r));
+    rd.r.on = unit31();
+    const end = await autoSet(rd.deps);
+    expect(end).toMatchObject({ error: 'done_changed', entry: { station_code: 31 } });
+    expect(writes(rd.calls)).toEqual(['set 1']);
   });
 
   it('a set answered without the serial number it was for stops it, without a beep', async () => {
@@ -298,7 +334,7 @@ describe('autoSet', () => {
       rd.r.answers = [answer];
       rd.deps.probe = async () => {
         rd.calls.push('probe');
-        return { serial: 1, read: true };
+        return { serial: 1, offset_ms: 5_000, uncertainty_ms: 40 };
       };
       await autoSet(rd.deps);
       expect(rd.notes).toContainEqual({ kind: 'adjust' });
