@@ -1,8 +1,8 @@
 // Authored for lool. Not ported from upstream.
 //
 // A clock write the control never confirmed reads as unknown, never as set,
-// even when the clock read back afterwards agrees; the automatic mode gives
-// up after three tries and says so, with no beep.
+// even when the clock read back afterwards agrees; the automatic mode stops
+// at once and says so, with no beep and no second write.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
@@ -59,8 +59,10 @@ describe('StationClockView', () => {
     expect(row).not.toContain('10:00:00');
     expect(row).toContain('okänt, läs igen');
     expect(document.querySelector('[data-testid="clocks-ended"]')!.textContent).toContain(
-      'Kontroll 31 gick inte att ställa säkert'
+      'Automatiskt läge har stoppat'
     );
+    const posts = vi.mocked(global.fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toHaveLength(1);
     expect(document.body.textContent).toContain('inte ställd'); // 45, on a course
   });
 });

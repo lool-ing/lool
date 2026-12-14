@@ -5,8 +5,8 @@
 // mocked with synthetic controls. prepareClocks lists five course controls
 // (one set, one only read and off, one unknown, two not read), starts the
 // automatic mode, which sets the fourth, and leaves it running with the
-// result, the reader warning and the list showing; prepareClocksAsleep
-// answers a read with a control that is asleep.
+// result and the list showing; prepareClocksAsleep answers a read with a
+// control that is asleep, and the reader not confirmed back.
 import { expect, type Page } from '@playwright/test';
 
 const AT = Date.UTC(2026, 11, 13, 8, 30);
@@ -47,10 +47,10 @@ const SET = {
   offset_ms: 10,
   outcome: 'set',
   at_ms: AT + 180_000,
-  reader_mode_unknown: true,
+  reader_mode_unknown: false,
 };
 
-const PROBE = { station_code: 34, offset_ms: 10, uncertainty_ms: 40, reader_mode_unknown: true };
+const PROBE = { station_code: 34, offset_ms: 10, uncertainty_ms: 40, reader_mode_unknown: false };
 
 async function mock(page: Page, post: { status: number; json: object }): Promise<void> {
   await page.route(/\/api\/competitions\/[^/]+\/station-clock/, (route) => {
@@ -72,15 +72,15 @@ async function mock(page: Page, post: { status: number; json: object }): Promise
 export async function prepareClocks(page: Page): Promise<void> {
   await mock(page, { status: 200, json: SET });
   await page.getByTestId('clocks-start').click();
-  await expect(page.getByTestId('clocks-result')).toContainText('Klockan stämmer');
+  await expect(page.getByTestId('clocks-result')).toContainText('Ställningen är bekräftad');
   await expect(page.getByTestId('clocks-auto')).toContainText('Kontroll 34 är klar');
-  await expect(page.getByTestId('clocks-reader-mode')).toBeVisible();
   await expect(page.getByTestId('clocks-progress')).toContainText('2 av 5');
   await expect(page.getByTestId('clocks-stop')).toBeVisible();
 }
 
 export async function prepareClocksAsleep(page: Page): Promise<void> {
-  await mock(page, { status: 503, json: { error: 'station_asleep' } });
+  await mock(page, { status: 503, json: { error: 'station_asleep', reader_mode_unknown: true } });
   await page.getByTestId('clocks-check').click();
   await expect(page.getByTestId('clocks-error')).toContainText('Kontrollen svarar inte');
+  await expect(page.getByTestId('clocks-reader-mode')).toBeVisible();
 }

@@ -5,7 +5,8 @@
   runs the automatic mode (station-clock.ts autoSet): each control laid on
   the reader is set to the competition clock (ADR-0009), read back, and
   once it agrees the computer beeps and the row turns green; then it waits
-  until the control is taken away. "Läs klockan" only reads. Every check
+  until the control is taken away. Anything unsure stops it, with no more
+  writes and no beep. "Läs klockan" only reads. Every check
   and set is an event on the edge (routes/stationClock.ts). A write the
   station never confirmed shows as unknown, never as set. The list starts
   with the controls on the courses, so the ones left are easy to see.
@@ -54,35 +55,58 @@
   const courseDone = $derived(
     rows.filter((r) => r.state === 'agrees' && courseCodes.includes(r.code)).length
   );
-  const offset = (ms: number | null): string =>
-    ms === null ? '—' : formatOffset(ms, currentLocale() === 'en' ? '.' : ',');
+  const decimal = (): string => (currentLocale() === 'en' ? '.' : ',');
+  const offset = (ms: number | null): string => (ms === null ? '—' : formatOffset(ms, decimal()));
+  const seconds = (ms: number | null): string =>
+    `${((ms ?? 0) / 1000).toFixed(1).replace('.', decimal())} s`;
 
-  /** The edge's error code; the reader warning changes only when it says. */
+  type ErrorBody = {
+    error?: string;
+    reader_mode_unknown?: boolean;
+    entry?: StationClockEntry;
+  };
+  /** The edge's error code, 'failed' with no answer, or 'reader_mode' when
+   * the reader's direct mode is unconfirmed: the warning changes only when
+   * the answer says. */
   function errorCode(err: unknown): string {
-    const body = (err as { body?: { error?: string; reader_mode_unknown?: boolean } } | null)
-      ?.body;
+    const body = (err as { body?: ErrorBody } | null)?.body;
     if (body?.reader_mode_unknown !== undefined) readerMode = body.reader_mode_unknown;
-    return body?.error || 'failed';
+    return readerMode ? 'reader_mode' : body?.error || 'failed';
   }
 
-  /** A check or set: its entry, or the edge's error code. */
+  const known = (code: string): string | undefined =>
+    ({
+      station_asleep: t('clocks.asleep'),
+      no_reader: t('clocks.noReader'),
+      several_readers: t('clocks.severalReaders'),
+      dst_gap: t('clocks.dstGap'),
+    })[code];
+
+  /** A check or set: its entry, or an error code (see AutoDeps). */
   async function send(action: 'check' | 'set'): Promise<StationClockEntry | string> {
     try {
-      const { reader_mode_unknown, ...entry } = await postStationClock(competitionId, action);
+      const { reader_mode_unknown, ...answer } = await postStationClock(competitionId, action);
+      const entry = answer as StationClockEntry;
       readerMode = reader_mode_unknown;
-      entries = [...entries, entry as StationClockEntry];
-      last = entry as StationClockEntry;
+      entries = [...entries, entry];
+      last = entry;
       error = null;
-      return entry as StationClockEntry;
+      if (clockOffsetMin !== null && entry.clock_offset_min !== clockOffsetMin) {
+        // The controls set before were set to the old competition clock.
+        clockOffsetMin = entry.clock_offset_min;
+        error = t('clocks.offsetChanged');
+        return 'offset_changed';
+      }
+      return reader_mode_unknown ? 'reader_mode' : entry;
     } catch (err) {
       const code = errorCode(err);
-      const known: Record<string, string> = {
-        station_asleep: t('clocks.asleep'),
-        no_reader: t('clocks.noReader'),
-        dst_gap: t('clocks.dstGap'),
-      };
-      // Asleep is the automatic mode's normal wait; its note says what to do.
-      error = auto && code === 'station_asleep' ? null : (known[code] ?? userMessage(err));
+      const body = (err as { body?: ErrorBody } | null)?.body;
+      last = null;
+      if (code === 'station_asleep' && auto) error = null; // the note says what to do
+      else if (body?.error === 'log_failed' && body.entry) {
+        error = t('clocks.logFailed', { code: body.entry.station_code });
+      } else if (body?.error === 'clock_failed' && action === 'set') error = t('clocks.setFailed');
+      else error = known(body?.error ?? '') ?? userMessage(err);
       return code;
     }
   }
@@ -113,12 +137,12 @@
     auto = looping = true;
     ended = error = note = null;
     const end = await autoSet({
-      post: send,
+      set: () => send('set'),
       probe: async () => {
         try {
-          const { reader_mode_unknown, ...probe } = await probeStationClock(competitionId);
+          const { reader_mode_unknown, station_code } = await probeStationClock(competitionId);
           readerMode = reader_mode_unknown;
-          return probe;
+          return reader_mode_unknown ? 'reader_mode' : station_code;
         } catch (err) {
           return errorCode(err);
         }
@@ -131,7 +155,10 @@
     auto = looping = false;
     note = null;
     if (end === 'idle') ended = t('clocks.autoIdle');
-    else if (end !== 'stopped') ended = t('clocks.autoGaveUp', { code: end.gaveUp });
+    else if (end !== 'stopped') {
+      ended = t('clocks.autoStopped');
+      if ('error' in end) error ??= known(end.error) ?? null;
+    }
   }
 
   async function load(): Promise<void> {
@@ -205,7 +232,7 @@
           {t('clocks.autoSwap', { code: note.code })}
         {:else if note?.kind === 'adjust'}
           {t('clocks.autoAdjust')}
-        {:else if note?.kind !== 'error'}
+        {:else}
           {t('clocks.autoPlace')}
         {/if}
       </div>
@@ -224,15 +251,19 @@
       {@const state = stateOf(last)}
       <div class="box {state === 'agrees' ? 'ok' : 'warn'}" data-testid="clocks-result">
         <strong>{t('clocks.control', { code: last.station_code })}</strong>
-        {#if state === 'unknown'}
+        {#if last.event_type === 'station_clock_set' && last.outcome === 'unknown'}
           {t('clocks.unknown')}
           {#if last.offset_ms !== null}{t('clocks.readBack', { offset: offset(last.offset_ms) })}{/if}
         {:else}
           {#if last.event_type === 'station_clock_set'}
             {t('clocks.wasSet', { before: offset(last.offset_before_ms) })}
           {/if}
-          {t('clocks.now', { offset: offset(last.offset_ms) })}
-          {state === 'agrees' ? t('clocks.agrees') : t('clocks.off')}
+          {t('clocks.now', { offset: offset(last.offset_ms), within: seconds(last.uncertainty_ms) })}
+          {#if state === 'agrees'}
+            {last.event_type === 'station_clock_set' ? t('clocks.confirmed') : t('clocks.agrees')}
+          {:else}
+            {state === 'off' ? t('clocks.off') : t('clocks.unsure')}
+          {/if}
         {/if}
       </div>
     {/if}
