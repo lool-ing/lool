@@ -25,8 +25,9 @@
 //
 // A set is one coupled session (setCoupledStationTime). Once SET_TIME may
 // have gone out it is recorded: outcome 'set' (confirmed and read back),
-// 'unverified' (confirmed, not read back) or 'unknown' (not confirmed, or
-// another unit took the place). Errors, nothing written: 404
+// 'unverified' (confirmed, not read back, or this computer's clock stepped
+// before the reader was back in direct mode) or 'unknown' (not confirmed,
+// or another unit took the place). Errors, nothing written: 404
 // competition_not_found, 503 no_reader, 409 several_readers (which one holds
 // the control is not clear), 503 station_asleep (wake the control with a
 // card), 409 station_changed (another unit than the one read or expected),
@@ -67,6 +68,10 @@ import { competitionClockOffsetMin } from '../time/competitionClock.ts';
 const TYPES = ['station_clock_checked', 'station_clock_set'] as const;
 
 /** A serial number: four bytes. */
+/** More than this between this computer's clock and a monotonic one over a
+ * call: the clock stepped (the library's own bound over a read). */
+const STEPPED_MS = 10;
+
 const isSerial = (v: unknown): v is number =>
   Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffffff;
 
@@ -168,6 +173,13 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
             .send({ error: 'offset_changed', clock_offset_min: clockOffsetMin });
         }
         const options = { offsetMin: clockOffsetMin };
+        // The library approves its reading before the reader is back in
+        // direct mode, which may take retries: a step in this computer's
+        // clock meanwhile leaves the offset it gave wrong. A write stands.
+        const wall0 = Date.now();
+        const mono0 = performance.now();
+        const stepped = (): boolean =>
+          Math.abs(Date.now() - wall0 - (performance.now() - mono0)) > STEPPED_MS;
 
         let payload: EventPayload;
         try {
@@ -194,6 +206,7 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                 uncertainty_ms: null,
               };
             }
+            if (stepped()) unit = { ...unit, offset_ms: null, uncertainty_ms: null };
             // Waiting for a set control to be taken away: not a check, unless
             // a unit set this run no longer agrees (off, unsure or no
             // reading). Recorded here, in the same request: another unit may
@@ -237,6 +250,14 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                 uncertainty_ms: t.uncertaintyMs,
                 outcome: 'set',
               };
+              if (stepped()) {
+                payload = {
+                  ...payload,
+                  offset_ms: null,
+                  uncertainty_ms: null,
+                  outcome: 'unverified',
+                };
+              }
             } catch (err) {
               // Only these come after SET_TIME may have gone out. The unit
               // is the one the session read first (expectSerial's, if given).
