@@ -77,16 +77,20 @@ export function formatOffset(ms: number, decimal: string): string {
 export type AutoNote =
   | { kind: 'place' } // nothing on the reader: lay the next control on it
   | { kind: 'adjust' } // no control answers: wake it, turn or move it
-  | { kind: 'swap'; code: number } // set: take it away
-  | { kind: 'error'; error: string }; // the edge's error code
+  | { kind: 'swap'; code: number }; // set: take it away
 
-export type AutoEnd = 'stopped' | 'idle' | { gaveUp: number };
+/** Why it ended: stopped, nothing answered for long, an error code, or a set
+ * that was not confirmed or does not agree. */
+export type AutoEnd = 'stopped' | 'idle' | { error: string } | { set: StationClockEntry };
 
 export interface AutoDeps {
-  /** A check or set: its entry, or the edge's error code. */
-  post(action: 'check' | 'set'): Promise<StationClockEntry | string>;
-  /** Which control lies on the reader, or the edge's error code. Records nothing. */
-  probe(): Promise<{ station_code: number; offset_ms: number; uncertainty_ms: number } | string>;
+  /** A set: its entry, or an error code: the edge's, 'failed' when there was
+   * no answer, 'reader_mode' when the reader's direct mode is unconfirmed
+   * (whatever else the answer said). */
+  set(): Promise<StationClockEntry | string>;
+  /** The code of the control on the reader, or an error code as for `set`.
+   * Records nothing. */
+  probe(): Promise<number | string>;
   sleep(ms: number): Promise<void>;
   running(): boolean;
   note(n: AutoNote): void;
@@ -94,43 +98,53 @@ export interface AutoDeps {
   done(e: StationClockEntry): void;
 }
 
-export const AUTO = { pauseMs: 1000, maxSets: 3, maxIdle: 30 };
+export const AUTO = { pauseMs: 1000, maxIdle: 30 };
 
-/** Set each control laid on the reader until stopped: set it, read it again
- * when the result is uncertain, and once it agrees wait until it is taken
- * away (or another unit lies there). One request at a time with a pause
- * between, so the reader is not held in remote mode. Ends after `maxIdle`
- * rounds with no control answering, or when a control will not agree after
- * `maxSets` sets. */
+/** Probe answers after which the run cannot go on. */
+const STOP = new Set(['reader_mode', 'no_reader', 'several_readers', 'competition_not_found']);
+
+/** Set each control laid on the reader until stopped, once: once it is set
+ * and agrees, beep and wait until it is taken away (or another control
+ * answers). Goes on only while that is certain: a set that may have written
+ * without being confirmed, or a reader in doubt, ends it, with no new write
+ * and no beep. Only "asleep" (nothing answered, nothing written) is tried
+ * again. One request at a time with a pause between, so the reader is not
+ * held in remote mode. Ends after `maxIdle` rounds with no control answering. */
 export async function autoSet(d: AutoDeps, o = AUTO): Promise<AutoEnd> {
   let held: number | null = null; // the control just set, still on the reader
   let idle = 0;
   while (d.running()) {
     if (held !== null) {
       const p = await d.probe();
-      if (
-        typeof p !== 'string' &&
-        p.station_code === held &&
-        agrees(p.offset_ms, p.uncertainty_ms)
-      ) {
-        d.note({ kind: 'swap', code: held });
-        await d.sleep(o.pauseMs);
-        continue;
-      }
-      held = null;
-      if (typeof p === 'string') {
-        d.note({ kind: 'place' });
+      if (!d.running()) break;
+      if (typeof p === 'string' && STOP.has(p)) return { error: p };
+      if (typeof p === 'number' && p !== held) {
+        held = null; // another control lies there: set it now
+      } else {
+        // Only "nothing there" releases it: a failed probe is no sign it was taken away.
+        if (p === 'station_asleep') {
+          held = null;
+          d.note({ kind: 'place' });
+        } else if (p !== held && ++idle >= o.maxIdle) {
+          return 'idle';
+        }
         await d.sleep(o.pauseMs);
         continue;
       }
     }
-    const r = await setOne(d, o.maxSets);
+    const r = await d.set();
     if (!d.running()) break;
-    if (typeof r === 'string') {
+    if (r === 'station_asleep') {
       if (++idle >= o.maxIdle) return 'idle';
-      d.note(r === 'station_asleep' ? { kind: 'adjust' } : { kind: 'error', error: r });
-    } else if (stateOf(r) !== 'agrees') {
-      return { gaveUp: r.station_code };
+      d.note({ kind: 'adjust' });
+    } else if (typeof r === 'string') {
+      return { error: r };
+    } else if (
+      r.event_type !== 'station_clock_set' ||
+      r.outcome !== 'set' ||
+      stateOf(r) !== 'agrees'
+    ) {
+      return { set: r };
     } else {
       idle = 0;
       d.done(r);
@@ -140,17 +154,4 @@ export async function autoSet(d: AutoDeps, o = AUTO): Promise<AutoEnd> {
     await d.sleep(o.pauseMs);
   }
   return 'stopped';
-}
-
-/** Set the control on the reader; read it again when the result is uncertain. */
-async function setOne(d: AutoDeps, maxSets: number): Promise<StationClockEntry | string> {
-  let last: StationClockEntry | string = 'station_asleep';
-  for (let i = 0; i < maxSets && d.running(); i++) {
-    last = await d.post('set');
-    if (typeof last !== 'string' && stateOf(last) === 'unknown' && d.running()) {
-      last = await d.post('check');
-    }
-    if (typeof last === 'string' || stateOf(last) === 'agrees') return last;
-  }
-  return last;
 }
