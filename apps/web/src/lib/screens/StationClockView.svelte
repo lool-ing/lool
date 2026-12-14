@@ -178,15 +178,17 @@
         try {
           const { reader_mode_unknown, ...probe } = await probeStationClock(competitionId, done);
           if (probe.event_type) {
-            // A unit set this run read off or not at all: the edge recorded it.
+            // A unit set this run no longer agrees: the edge recorded it.
             entries = [...entries, probe as StationClockEntry];
             last = probe as StationClockEntry;
           }
           readerMode = reader_mode_unknown;
           if (readerMode) return 'reader_mode';
-          if (clockOffsetMin !== null && probe.clock_offset_min !== clockOffsetMin) {
+          // A recorded read also says the competition clock after it.
+          const now = probe.clock_offset_min_now ?? probe.clock_offset_min;
+          if (clockOffsetMin !== null && now !== clockOffsetMin) {
             // The units set this run were set to another competition clock.
-            clockOffsetMin = probe.clock_offset_min;
+            clockOffsetMin = now;
             error = t('clocks.offsetChanged');
             return 'offset_changed';
           }
@@ -211,10 +213,9 @@
     if (end === 'idle') ended = t('clocks.autoIdle');
     else if (end !== 'stopped') {
       ended = t('clocks.autoStopped');
-      if ('error' in end && end.entry && end.error === 'done_unsure') last = null;
-      if ('error' in end && end.entry && (end.error === 'done_changed' || end.error === 'done_unsure')) {
+      if ('error' in end && end.error === 'done_changed' && end.entry) {
         const unit = unitName(end.entry.station_code, end.entry.mode);
-        error = t(end.error === 'done_changed' ? 'clocks.doneChanged' : 'clocks.doneUnsure', { unit });
+        error = t('clocks.doneChanged', { unit });
       } else if ('error' in end) error ??= known(end.error) ?? null;
     }
   }
@@ -291,8 +292,6 @@
         <strong>{t('clocks.autoOn')}</strong>
         {#if note?.kind === 'swap'}
           {t('clocks.autoSwap', { unit: unitName(note.entry.station_code, note.entry.mode) })}
-        {:else if note?.kind === 'recheck'}
-          {t('clocks.autoRecheck', { unit: unitName(note.entry.station_code, note.entry.mode) })}
         {:else if note?.kind === 'adjust'}
           {t('clocks.autoAdjust')}
         {:else}

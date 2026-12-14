@@ -1654,7 +1654,5 @@
   "clocks.readFailed": "Läsningen misslyckades eller blev för osäker. Läs klockan igen.",
   "clocks.noSerial": "Svaret saknar enhetens serienummer, så LooL kan inte hålla isär enheterna. Ladda om sidan.",
   "clocks.unreadable": "Kontrollen svarar, men klockan gick inte att läsa: den är kanske aldrig ställd, eller så störde datorn läsningen. Läs igen, eller ställ den med Starta.",
-  "clocks.doneChanged": "{{unit}} ställdes nyss men läses nu fel eller inte alls, se listan. Lägg den på läsaren och tryck Starta för att ställa den igen.",
-  "clocks.autoRecheck": "{{unit}} är ställd, men läsningen blev osäker. Läser om…",
-  "clocks.doneUnsure": "{{unit}} är ställd, men går inte att läsa säkert. Läs den med Läs klockan."
+  "clocks.doneChanged": "{{unit}} ställdes nyss men läses nu fel, osäkert eller inte alls, se listan. Lägg den på läsaren och tryck Starta för att ställa den igen."
 }

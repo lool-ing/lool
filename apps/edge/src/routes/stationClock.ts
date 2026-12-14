@@ -13,8 +13,8 @@
 //                                                   reader, recorded only
 //                                                   when body { done_serials }
 //                                                   (set this run) names it
-//                                                   and its clock reads off
-//                                                   or not at all
+//                                                   and its clock no longer
+//                                                   agrees
 //   GET  /api/competitions/:id/station-clock        every check and set, the
 //                                                   competition clock now and
 //                                                   the codes on the courses
@@ -195,13 +195,13 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
               };
             }
             // Waiting for a set control to be taken away: not a check, unless
-            // a unit set this run now reads off or not at all. Recorded here,
-            // in the same request: another unit may lie there by the next.
+            // a unit set this run no longer agrees (off, unsure or no
+            // reading). Recorded here, in the same request: another unit may
+            // lie there by the next.
             const changed =
               unit.serial_number != null &&
               doneSerials.includes(unit.serial_number) &&
-              (unit.offset_ms === null ||
-                clockReading(unit.offset_ms, unit.uncertainty_ms) === 'off');
+              clockReading(unit.offset_ms, unit.uncertainty_ms) !== 'agrees';
             if (action === 'probe' && !changed) {
               return {
                 ...unit,
