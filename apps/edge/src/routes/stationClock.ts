@@ -26,7 +26,9 @@
 // competition_not_found, 503 no_reader, 409 several_readers (which one holds
 // the control is not clear), 503 station_asleep (wake the control with a
 // card), 409 station_changed (another unit than the one read or expected),
-// 500 not_written; for a check, 500 clock_failed. 500 log_failed: the clock
+// 500 not_written; for a check, 409 clock_unreadable (the unit answered, but
+// its clock cannot be read: set it) and 500 clock_failed. A probe answers a
+// clock it cannot read with the unit and offset_ms null. 500 log_failed: the clock
 // was read or set but the event not stored; `entry` says what it was. An
 // answer's clock_offset_min_now is the competition clock after the operation.
 // reader_mode_unknown: the reader may still forward to the control; card
@@ -36,6 +38,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
   ClockReadBackError,
+  ClockUnreadableError,
   ClockWriteUnknownError,
   CoupledStationAsleepError,
   ReaderModeUnknownError,
@@ -144,7 +147,29 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
           let payload: EventPayload;
           try {
             if (action !== 'set') {
-              const t = await run(() => getCoupledStationTime(station, options));
+              let t;
+              try {
+                t = await run(() => getCoupledStationTime(station, options));
+              } catch (err) {
+                if (!(err instanceof ClockUnreadableError)) throw err;
+                // The unit answered, but its clock gives no offset (never set,
+                // or this computer's clock stepped): a set can still reach it.
+                const unit = {
+                  station_code: err.stationCode,
+                  serial_number: err.serialNumber,
+                  mode: err.mode,
+                  reader_mode_unknown: readerModeUnknown,
+                };
+                if (action === 'check') {
+                  return reply.code(409).send({ error: 'clock_unreadable', ...unit });
+                }
+                return {
+                  ...unit,
+                  offset_ms: null,
+                  uncertainty_ms: null,
+                  clock_offset_min: clockOffsetMin,
+                };
+              }
               const unit = {
                 station_code: t.stationCode,
                 serial_number: t.serialNumber,
@@ -225,6 +250,7 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                     ...common,
                     ...unit({ stationCode: err.stationCode, serialNumber: err.serialNumber }),
                     found_serial_number: err.found,
+                    found_station_code: err.foundStationCode ?? null,
                     offset_before_ms: null,
                     offset_ms: null,
                     uncertainty_ms: null,

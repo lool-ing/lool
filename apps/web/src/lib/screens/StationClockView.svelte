@@ -96,6 +96,7 @@
       no_reader: t('clocks.noReader'),
       several_readers: t('clocks.severalReaders'),
       clock_failed: t('clocks.readFailed'),
+      clock_unreadable: t('clocks.unreadable'),
       no_serial: t('clocks.noSerial'),
     })[code];
 

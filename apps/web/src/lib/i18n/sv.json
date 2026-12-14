@@ -1652,5 +1652,6 @@
   "clocks.notWritten": "Kontrollen svarade inte ordentligt, så inget skrevs. Vrid eller flytta den på läsaren och försök igen.",
   "clocks.role.unit": "Enhet",
   "clocks.readFailed": "Läsningen misslyckades eller blev för osäker. Läs klockan igen.",
-  "clocks.noSerial": "Svaret saknar enhetens serienummer, så LooL kan inte hålla isär enheterna. Ladda om sidan."
+  "clocks.noSerial": "Svaret saknar enhetens serienummer, så LooL kan inte hålla isär enheterna. Ladda om sidan.",
+  "clocks.unreadable": "Kontrollen svarar, men dess klocka går inte att läsa (kanske aldrig ställd). Ställ den med Starta."
 }

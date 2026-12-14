@@ -114,6 +114,12 @@ describe('clockRows', () => {
       [31, 7, 'unknown'],
       [32, 8, 'unknown'],
     ]);
+    // A spare never read before, with the code the library saw: it blocks that code.
+    const spare = { ...swapped, found_serial_number: 9, found_station_code: 32 };
+    const green = { ...set(32, 3_000, 10, 2), serial_number: 8 };
+    const after = clockRows([green, spare], 60, [32]);
+    expect(after.find((r) => r.serial === 9)?.code).toBe(32);
+    expect(codesDone(after, [32])).toBe(0);
   });
 
   it('a later uncertain set with only a code blocks the code; an older row does not', () => {

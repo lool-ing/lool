@@ -262,6 +262,23 @@ describe('station clock', () => {
     assert.equal(body.clock_offset_min_now, localMin + 120);
   });
 
+  test('a never-set clock: the probe names the unit, a set by its serial reaches it', async () => {
+    control.unset = true;
+    const probe = (await post('probe')).json();
+    assert.deepEqual(
+      [probe.serial_number, probe.station_code, probe.offset_ms],
+      [1001, CODE, null]
+    );
+    const check = await post('check');
+    assert.equal(check.statusCode, 409);
+    assert.equal(check.json().error, 'clock_unreadable');
+    assert.equal(check.json().serial_number, 1001);
+    const body = (await post('set', { expect_serial: probe.serial_number })).json();
+    assert.equal(body.outcome, 'set');
+    near(body.offset_ms, 0);
+    assert.equal(logged().length, 1);
+  });
+
   test('a clock that was never set can be set; its before is unknown', async () => {
     control.unset = true;
     const body = (await post('set')).json();
@@ -291,6 +308,7 @@ describe('station clock', () => {
       assert.equal(body.serial_number, 1001);
       assert.equal(body.station_code, CODE);
       assert.equal(body.found_serial_number, 2002);
+      assert.equal(body.found_station_code, code);
       assert.equal(logged().length, 1);
     });
   }
