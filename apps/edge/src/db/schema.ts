@@ -406,7 +406,8 @@ export type EventPayload =
       outcome: 'set' | 'unverified' | 'unknown';
       // The unit's own beep, asked for with expect_serial: 'confirmed' it
       // answered SIGNAL, 'unconfirmed' it may have beeped, 'withheld' none
-      // was sent (the set not approved, or its time not good).
+      // was sent (a correction not confirmed, a clock step or failed reading
+      // from the write to its read-back, or its time not good).
       beep?: 'confirmed' | 'unconfirmed' | 'withheld';
       clock_offset_min: number;
     }
