@@ -77,7 +77,7 @@ import { prepareExport, prepareExportError } from './helpers/export.ts';
 // unhandled active-competition sync (#18).
 test.use({
   expectedErrors:
-    /failed: net::ERR_FAILED$|^GET \S+\/api\/competitions\/[^/]+\/competitors\/[^/]+ → 404$|^POST \S+\/api\/competitions\/from-wizard → 422$|^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
+    /^POST \S+\/api\/competitors failed: net::ERR_FAILED$|^GET \S+\/api\/competitions\/[^/]+\/competitors\/[^/]+ → 404$|^POST \S+\/api\/competitions\/from-wizard → 422$|^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
 });
 
 // Buttons fade their colours (0.12 s): switch transitions off so axe never
