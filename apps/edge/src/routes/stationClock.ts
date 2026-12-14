@@ -8,7 +8,8 @@
 //   POST /api/competitions/:id/station-clock/set    set it to the competition
 //                                                   clock, read it back; body
 //                                                   { expect_serial }: only
-//                                                   that unit
+//                                                   that unit, which beeps
+//                                                   when its time is good
 //   POST /api/competitions/:id/station-clock/probe  which unit lies on the
 //                                                   reader, recorded only
 //                                                   when body { done_serials }
@@ -66,7 +67,7 @@ import {
   type EventPayload,
 } from '../db/schema.ts';
 import { insertEvent } from '../si/eventInserter.ts';
-import { clockReading } from '@lool-ing/shared-types';
+import { CLOCK_AGREE_MS, clockReading } from '@lool-ing/shared-types';
 import { competitionClockOffsetMin } from '../time/competitionClock.ts';
 
 const TYPES = [
@@ -243,11 +244,15 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
               clock_offset_min: clockOffsetMin,
             };
             try {
+              // The unit beeps (SIGNAL, in the same session) only when the
+              // library approves the set and its time agrees: the green row's
+              // limit. A clock step after that beep still makes it 'unverified'.
+              const signal = { signal: true, signalWithinMs: CLOCK_AGREE_MS };
               const t = await run(() =>
                 setCoupledStationTime(
                   station,
                   new Date(),
-                  expectSerial === undefined ? options : { ...options, expectSerial }
+                  expectSerial === undefined ? options : { ...options, expectSerial, ...signal }
                 )
               );
               payload = {
@@ -259,6 +264,7 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                 offset_ms: t.offsetMs,
                 uncertainty_ms: t.uncertaintyMs,
                 outcome: 'set',
+                ...(t.beep === undefined ? {} : { beep: t.beep }),
               };
               if (stepped()) {
                 payload = {
