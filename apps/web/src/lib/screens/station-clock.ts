@@ -34,19 +34,21 @@ export interface ClockRow {
   at_ms: number;
 }
 
-export type Role = 'control' | 'start' | 'finish' | 'clear' | 'check' | 'readout';
+export type Role = 'control' | 'start' | 'finish' | 'clear' | 'check' | 'readout' | 'unit';
 
 /** A unit's role from its mode byte: the low four bits follow the function
- * on the units seen (the library's README); other bits are radio settings. */
+ * on the units seen (the library's README); other bits are radio settings.
+ * 'unit': a value not seen. No mode (read before LooL kept it): a control. */
 export function roleOf(mode: number | null | undefined): Role {
   const roles: Record<number, Role> = {
+    2: 'control',
     3: 'start',
     4: 'finish',
     5: 'readout',
     7: 'clear',
     10: 'check',
   };
-  return (mode == null ? undefined : roles[mode & 0x0f]) ?? 'control';
+  return mode == null ? 'control' : (roles[mode & 0x0f] ?? 'unit');
 }
 
 /** A write not confirmed or not read back stays unknown until the clock is
@@ -59,10 +61,11 @@ export function stateOf(e: StationClockEntry, offsetMs = e.offset_ms): ClockStat
   return Math.abs(offsetMs) - (e.uncertainty_ms ?? 0) > AGREE_MS ? 'off' : 'unknown';
 }
 
-/** Entries oldest first → one row per unit, by code, the courses' codes not
- * read yet listed too. An entry with neither code nor serial number belongs
- * to no row. Each reading is moved onto the competition clock as it is now
- * (`clockOffsetMin`), which may have changed since. */
+/** Entries oldest first → one row per unit, by code, the courses' codes no
+ * control was read with listed too. An entry with neither code nor serial
+ * number is a row of its own; one that names another unit laid on meanwhile
+ * leaves that unit unknown too. Each reading is moved onto the competition
+ * clock as it is now (`clockOffsetMin`), which may have changed since. */
 export function clockRows(
   entries: StationClockEntry[],
   clockOffsetMin: number,
@@ -71,8 +74,12 @@ export function clockRows(
   const rows = new Map<string, ClockRow>();
   for (const e of entries) {
     const serial = e.serial_number ?? null;
-    if (serial === null && e.station_code === null) continue;
-    const key = serial === null ? `code ${e.station_code}` : `unit ${serial}`;
+    const key =
+      serial !== null
+        ? `unit ${serial}`
+        : e.station_code !== null
+          ? `code ${e.station_code}`
+          : `entry ${e.at_ms}`;
     const was = rows.get(key);
     const offset =
       e.offset_ms === null ? null : e.offset_ms + (e.clock_offset_min - clockOffsetMin) * 60_000;
@@ -87,8 +94,23 @@ export function clockRows(
       state: stateOf(e, offset),
       at_ms: e.at_ms,
     });
+    const found = e.event_type === 'station_clock_set' ? e.found_serial_number : undefined;
+    if (found !== undefined) {
+      const other = rows.get(`unit ${found}`);
+      rows.set(`unit ${found}`, {
+        key: `unit ${found}`,
+        code: other?.code ?? null,
+        serial: found,
+        mode: other?.mode ?? null,
+        set: other?.set ?? null,
+        offset_ms: null,
+        state: 'unknown',
+        at_ms: e.at_ms,
+      });
+    }
   }
-  const seen = new Set([...rows.values()].map((r) => r.code));
+  const controls = [...rows.values()].filter((r) => roleOf(r.mode) === 'control');
+  const seen = new Set(controls.map((r) => r.code));
   for (const code of courseCodes.filter((c) => !seen.has(c))) {
     const key = `code ${code}`;
     rows.set(key, {
@@ -107,11 +129,15 @@ export function clockRows(
   );
 }
 
-/** How many of `codes` agree: the unit read last with each code agrees. */
+/** How many of `codes` agree: every control with the code agrees (a spare
+ * too). Units with another role do not count, nor rows read before LooL
+ * kept serial numbers once a unit with the code has one. */
 export function codesDone(rows: ClockRow[], codes: readonly number[]): number {
   return codes.filter((code) => {
-    const last = rows.filter((r) => r.code === code).sort((a, b) => b.at_ms - a.at_ms)[0];
-    return last?.state === 'agrees';
+    const units = rows.filter((r) => r.code === code && roleOf(r.mode) === 'control');
+    const known = units.filter((r) => r.serial !== null);
+    const judged = known.length > 0 ? known : units;
+    return judged.length > 0 && judged.every((r) => r.state === 'agrees');
   }).length;
 }
 
@@ -137,12 +163,12 @@ export type AutoNote =
 export type AutoEnd = 'stopped' | 'idle' | { error: string } | { set: StationClockEntry };
 
 export interface AutoDeps {
-  /** A set (of unit `expectSerial` only, when given): its entry, or an error
-   * code: the edge's, 'failed' when there was no answer, 'reader_mode' when
-   * the reader's direct mode is unconfirmed (whatever else the answer said). */
-  set(expectSerial?: number): Promise<StationClockEntry | string>;
+  /** A set of unit `expectSerial` only: its entry, or an error code: the
+   * edge's, 'failed' when there was no answer, 'reader_mode' when the
+   * reader's direct mode is unconfirmed (whatever else the answer said). */
+  set(expectSerial: number): Promise<StationClockEntry | string>;
   /** The serial number of the unit on the reader, or an error code as for
-   * `set`. Records nothing. */
+   * `set` ('no_serial': an answer without one). Records nothing. */
   probe(): Promise<number | string>;
   sleep(ms: number): Promise<void>;
   running(): boolean;
@@ -157,61 +183,64 @@ export const AUTO = { pauseMs: 1000, maxIdle: 30 };
 export const NOTHING_WRITTEN = new Set(['station_asleep', 'station_changed', 'not_written']);
 
 /** Probe answers after which the run cannot go on. */
-const STOP = new Set(['reader_mode', 'no_reader', 'several_readers', 'competition_not_found']);
+const STOP = new Set([
+  'reader_mode',
+  'no_reader',
+  'several_readers',
+  'competition_not_found',
+  'no_serial',
+]);
 
-/** Set each unit laid on the reader until stopped, once: once it is set and
- * agrees, beep and wait until it is taken away (or another unit answers,
- * which is then set, by its serial number). Goes on only while that is
- * certain: a set that may have written without being confirmed, or a reader
- * in doubt, ends it, with no new write and no beep. Answers that nothing was
- * written (asleep, another unit, a failed read before the write) are tried
- * again. One request at a time with a pause between, so the reader is not
- * held in remote mode. Ends after `maxIdle` rounds with no unit answering. */
+/** Set each unit laid on the reader, once a run: read which unit lies
+ * there, set that one only (by its serial number) unless it is done, beep
+ * when it agrees, and wait until another unit lies there. Goes on only while
+ * that is certain: a set that may have written without being confirmed, or
+ * a reader in doubt, ends it, with no new write and no beep. Answers that
+ * nothing was written are tried again. One request at a time with a pause
+ * between, so the reader is not held in remote mode. Ends after `maxIdle`
+ * rounds in a row with no unit set or done on the reader. */
 export async function autoSet(d: AutoDeps, o = AUTO): Promise<AutoEnd> {
-  let held: number | null = null; // the unit just set, still on the reader
-  let last: number | null = null; // the unit set last: laid on again, no beep
-  let next: number | undefined; // the unit a probe found in place of `held`
+  const done = new Map<number, StationClockEntry>(); // set and agreeing, this run
+  let held = false; // a done unit lay on the reader at the last probe
   let idle = 0;
   while (d.running()) {
-    if (held !== null) {
-      const p = await d.probe();
-      if (!d.running()) break;
-      if (typeof p === 'string' && STOP.has(p)) return { error: p };
-      if (typeof p === 'number' && p !== held) {
-        held = null; // another unit lies there: set it now, and only it
-        next = p;
-      } else {
-        // Only "nothing there" releases it: a failed probe is no sign it was taken away.
-        if (p === 'station_asleep') {
-          held = null;
-          d.note({ kind: 'place' });
-        } else if (p !== held && ++idle >= o.maxIdle) {
-          return 'idle';
-        }
-        await d.sleep(o.pauseMs);
-        continue;
-      }
-    }
-    const r = await d.set(next);
-    next = undefined;
+    const p = await d.probe();
     if (!d.running()) break;
-    if (typeof r === 'string' && NOTHING_WRITTEN.has(r)) {
+    if (typeof p === 'string' && STOP.has(p)) return { error: p };
+    const set = typeof p === 'number' ? done.get(p) : undefined;
+    if (set) {
+      idle = 0; // a done unit still lies there
+      held = true;
+      d.note({ kind: 'swap', entry: set });
+    } else if (typeof p === 'string') {
+      // Nothing answers, or the read failed: no sign of what lies there.
       if (++idle >= o.maxIdle) return 'idle';
-      d.note({ kind: 'adjust' });
-    } else if (typeof r === 'string') {
-      return { error: r };
-    } else if (
-      r.event_type !== 'station_clock_set' ||
-      r.outcome !== 'set' ||
-      stateOf(r) !== 'agrees'
-    ) {
-      return { set: r };
+      if (p === 'station_asleep') d.note({ kind: held ? 'place' : 'adjust' });
+      held = false;
     } else {
-      idle = 0;
-      held = r.serial_number ?? null;
-      if (held === null || held !== last) d.done(r);
-      last = held;
-      d.note({ kind: 'swap', entry: r });
+      held = false;
+      const r = await d.set(p);
+      if (!d.running()) break;
+      if (typeof r === 'string' && NOTHING_WRITTEN.has(r)) {
+        if (++idle >= o.maxIdle) return 'idle';
+        d.note({ kind: 'adjust' });
+      } else if (typeof r === 'string') {
+        return { error: r };
+      } else if (r.serial_number !== p) {
+        return { error: 'no_serial' }; // an answer that does not name the unit set
+      } else if (
+        r.event_type !== 'station_clock_set' ||
+        r.outcome !== 'set' ||
+        stateOf(r) !== 'agrees'
+      ) {
+        return { set: r };
+      } else {
+        idle = 0;
+        done.set(p, r);
+        held = true;
+        d.done(r);
+        d.note({ kind: 'swap', entry: r });
+      }
     }
     await d.sleep(o.pauseMs);
   }

@@ -99,17 +99,42 @@ describe('clockRows', () => {
     expect(codesDone(clockRows([unit(set(31, 5_000, 10, 2), 7)], 60, [31, 45]), [31, 45])).toBe(1);
   });
 
-  it('a set that lost track of the code stays with its unit; with neither, with none', () => {
+  it('a set that lost track of the code stays with its unit; with neither, a row of its own', () => {
     const lost = { ...set(31, 0, null, 2, 'unknown'), station_code: null, serial_number: 7 };
     const rows = clockRows([{ ...check(31, 10, 1), serial_number: 7 }, lost], 60);
     expect(rows.map((r) => [r.code, r.serial, r.state])).toEqual([[31, 7, 'unknown']]);
-    expect(clockRows([{ ...lost, serial_number: null }], 60)).toEqual([]);
+    const alone = clockRows([{ ...lost, serial_number: null }], 60);
+    expect(alone.map((r) => [r.code, r.serial, r.state])).toEqual([[null, null, 'unknown']]);
+  });
+
+  it('another unit laid on during a set is unknown too, however it read before', () => {
+    const swapped = { ...set(31, 0, null, 3, 'unknown'), serial_number: 7, found_serial_number: 8 };
+    const rows = clockRows([{ ...check(32, 10, 1), serial_number: 8 }, swapped], 60);
+    expect(rows.map((r) => [r.code, r.serial, r.state])).toEqual([
+      [31, 7, 'unknown'],
+      [32, 8, 'unknown'],
+    ]);
+  });
+
+  it('a finish unit with a course code neither counts for the control nor hides it', () => {
+    const finish = { ...check(31, 10, 2), serial_number: 9, mode: 0x04 };
+    const rows = clockRows(
+      [{ ...check(31, 4_500, 1), serial_number: 7, mode: 0x32 }, finish],
+      60,
+      [31, 45]
+    );
+    expect(codesDone(rows, [31, 45])).toBe(0);
+    const onlyFinish = clockRows([finish], 60, [31]);
+    expect(onlyFinish.map((r) => [r.serial, r.state])).toEqual([
+      [null, 'todo'],
+      [9, 'agrees'],
+    ]);
   });
 });
 
 describe('roleOf', () => {
   it('reads the role from the low four bits of the mode', () => {
-    expect([0x32, 0x72, 0x03, 0x34, 0x07, 0x0a, 0x05, null].map(roleOf)).toEqual([
+    expect([0x32, 0x72, 0x03, 0x34, 0x07, 0x0a, 0x05, 0x0c, null].map(roleOf)).toEqual([
       'control',
       'control',
       'start',
@@ -117,6 +142,7 @@ describe('roleOf', () => {
       'clear',
       'check',
       'readout',
+      'unit',
       'control',
     ]);
   });
@@ -153,9 +179,9 @@ function reader(script: (pauses: number, r: Reader) => void) {
   };
   const deps: AutoDeps = {
     set: (expect) =>
-      call(expect === undefined ? 'set' : `set ${expect}`, () => {
+      call(`set ${expect}`, () => {
         if (!r.on) return 'station_asleep';
-        if (expect !== undefined && expect !== r.on.serial) return 'station_changed';
+        if (expect !== r.on.serial) return 'station_changed';
         if (r.result !== 'off') r.on.off = 10;
         const unknown = r.result === 'unknown';
         const e = set(r.on.code, 0, unknown ? null : r.on.off, pauses, unknown ? 'unknown' : 'set');
@@ -179,43 +205,44 @@ interface Reader {
   answers: string[];
 }
 const unit31 = () => ({ code: 31, serial: 1, off: 5_000 });
+const unit32 = () => ({ code: 32, serial: 2, off: -3_000 });
+const writes = (calls: string[]) => calls.filter((c) => c.startsWith('set'));
 
 describe('autoSet', () => {
-  it('sets each unit once, waits while it lies there, and takes the next', async () => {
+  it('sets each unit once, by its serial number, waits while it lies there, takes the next', async () => {
     const rd = reader((n, r) => {
       if (n === 3) r.on = null; // 31 taken away
-      if (n === 5) r.on = { code: 32, serial: 2, off: -3_000 };
-      if (n === 8) rd.stop();
+      if (n === 5) r.on = unit32();
+      if (n === 7) rd.stop();
     });
     rd.r.on = unit31();
     expect(await autoSet(rd.deps)).toBe('stopped');
     expect(rd.done).toEqual([31, 32]);
-    expect(rd.calls.filter((c) => c === 'set')).toHaveLength(2 + 1); // 31, the empty reader, 32
+    expect(writes(rd.calls)).toEqual(['set 1', 'set 2']);
     expect(rd.notes).toContainEqual({ kind: 'place' });
     expect(rd.maxInFlight()).toBe(1);
   });
 
-  it('another unit found in place of the one set is set, and only it', async () => {
+  it('a unit set this run is never written again, whatever lay between', async () => {
     const rd = reader((n, r) => {
-      if (n === 1) r.on = { code: 32, serial: 2, off: 4_000 };
-      if (n === 2) rd.stop();
+      if (n === 1) r.on = null; // a probe that finds nothing
+      if (n === 2) r.on = unit31(); // the same unit, answering again
+      if (n === 3) r.on = unit32();
+      if (n === 4) r.on = unit31();
+      if (n === 6) rd.stop();
     });
     rd.r.on = unit31();
     await autoSet(rd.deps);
-    expect(rd.calls).toEqual(['set', 'probe', 'set 2']);
+    expect(writes(rd.calls)).toEqual(['set 1', 'set 2']);
     expect(rd.done).toEqual([31, 32]);
   });
 
-  it('the unit just set, laid on again: no second beep', async () => {
-    const rd = reader((n, r) => {
-      if (n === 1) r.on = null;
-      if (n === 2) r.on = unit31();
-      if (n === 3) rd.stop();
-    });
+  it('a set answered without the serial number it was for stops it, without a beep', async () => {
+    const rd = reader(() => {});
     rd.r.on = unit31();
-    await autoSet(rd.deps);
-    expect(rd.calls).toEqual(['set', 'probe', 'set']);
-    expect(rd.done).toEqual([31]);
+    rd.deps.set = async () => set(31, 0, 10, 1); // an edge that does not name the unit
+    expect(await autoSet(rd.deps)).toEqual({ error: 'no_serial' });
+    expect(rd.done).toEqual([]);
   });
 
   it.each(['station_changed', 'not_written'])(
@@ -224,10 +251,13 @@ describe('autoSet', () => {
       const rd = reader((n) => n === 1 && rd.stop());
       rd.r.on = unit31();
       rd.r.answers = [answer];
+      rd.deps.probe = async () => {
+        rd.calls.push('probe');
+        return 1;
+      };
       await autoSet(rd.deps);
       expect(rd.notes).toContainEqual({ kind: 'adjust' });
-      expect(rd.calls).toEqual(['set']);
-      rd.r.answers = [];
+      expect(writes(rd.calls)).toEqual(['set 1']);
     }
   );
 
@@ -237,7 +267,7 @@ describe('autoSet', () => {
     rd.r.result = 'unknown';
     const end = await autoSet(rd.deps);
     expect(end).toMatchObject({ set: { station_code: 31, outcome: 'unknown' } });
-    expect(rd.calls).toEqual(['set']);
+    expect(rd.calls).toEqual(['probe', 'set 1']);
     expect(rd.done).toEqual([]);
   });
 
@@ -246,7 +276,7 @@ describe('autoSet', () => {
     rd.r.on = unit31();
     rd.r.result = 'off';
     expect(await autoSet(rd.deps)).toMatchObject({ set: { station_code: 31 } });
-    expect(rd.calls).toEqual(['set']);
+    expect(rd.calls).toEqual(['probe', 'set 1']);
     expect(rd.done).toEqual([]);
   });
 
@@ -255,14 +285,17 @@ describe('autoSet', () => {
     async (error) => {
       const rd = reader(() => {});
       rd.r.on = unit31();
-      rd.r.answers = [error];
+      rd.deps.set = async (serial) => {
+        rd.calls.push(`set ${serial}`);
+        return error;
+      };
       expect(await autoSet(rd.deps)).toEqual({ error });
-      expect(rd.calls).toEqual(['set']);
+      expect(rd.calls).toEqual(['probe', 'set 1']);
       expect(rd.done).toEqual([]);
     }
   );
 
-  it('a probe that fails keeps the unit it set: no second set', async () => {
+  it('a probe that fails is no sign the unit went: no second set', async () => {
     const rd = reader((n) => n === 4 && rd.stop());
     rd.r.on = unit31();
     rd.deps.done = (e) => {
@@ -270,7 +303,7 @@ describe('autoSet', () => {
       rd.r.answers = ['clock_failed', 'failed'];
     };
     await autoSet(rd.deps);
-    expect(rd.calls).toEqual(['set', 'probe', 'probe', 'probe']);
+    expect(rd.calls).toEqual(['probe', 'set 1', 'probe', 'probe', 'probe']);
     expect(rd.done).toEqual([31]);
   });
 
@@ -279,13 +312,16 @@ describe('autoSet', () => {
     rd.r.on = unit31();
     rd.deps.done = () => (rd.r.answers = ['reader_mode']);
     expect(await autoSet(rd.deps)).toEqual({ error: 'reader_mode' });
-    expect(rd.calls).toEqual(['set', 'probe']);
+    expect(rd.calls).toEqual(['probe', 'set 1', 'probe']);
   });
 
-  it('nothing answering for long: it stops by itself', async () => {
-    const rd = reader(() => {});
-    expect(await autoSet(rd.deps, { pauseMs: 0, maxIdle: 4 })).toBe('idle');
-    expect(rd.notes).toContainEqual({ kind: 'adjust' });
+  it('a done unit lying there for long does not end it; nothing answering does', async () => {
+    const rd = reader((n) => n === 40 && rd.stop());
+    rd.r.on = unit31();
+    expect(await autoSet(rd.deps, { pauseMs: 0, maxIdle: 4 })).toBe('stopped');
+    const empty = reader(() => {});
+    expect(await autoSet(empty.deps, { pauseMs: 0, maxIdle: 4 })).toBe('idle');
+    expect(empty.notes).toContainEqual({ kind: 'adjust' });
   });
 
   it('no request after stop', async () => {
@@ -293,6 +329,6 @@ describe('autoSet', () => {
     rd.r.on = unit31();
     rd.deps.done = () => rd.stop();
     await autoSet(rd.deps);
-    expect(rd.calls).toEqual(['set']);
+    expect(rd.calls).toEqual(['probe', 'set 1']);
   });
 });

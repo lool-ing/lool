@@ -1903,6 +1903,8 @@ export type StationClockEntry = {
   | {
       event_type: 'station_clock_set';
       offset_before_ms: number | null;
+      /** Another unit laid on during the set: it too may have taken the time. */
+      found_serial_number?: number;
       /** 'unverified': confirmed, not read back; 'unknown': not confirmed. */
       outcome: 'set' | 'unverified' | 'unknown';
     }
@@ -1919,12 +1921,13 @@ export function listStationClocks(competitionId: string): Promise<{
 
 /** Read (check) or set the clock of the control lying on the reader; a set
  * with `expectSerial` writes only to that unit. `reader_mode_unknown`: the
- * reader may still forward to the control. */
+ * reader may still forward to the control. `clock_offset_min_now`: the
+ * competition clock after the operation (it may have moved meanwhile). */
 export function postStationClock(
   competitionId: string,
   action: 'check' | 'set',
   expectSerial?: number
-): Promise<StationClockEntry & { reader_mode_unknown: boolean }> {
+): Promise<StationClockEntry & { reader_mode_unknown: boolean; clock_offset_min_now?: number }> {
   return apiFetch(
     `/api/competitions/${encodeURIComponent(competitionId)}/station-clock/${action}`,
     { method: 'POST', body: expectSerial === undefined ? {} : { expect_serial: expectSerial } }

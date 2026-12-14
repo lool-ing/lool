@@ -1634,7 +1634,7 @@
   "clocks.state.todo": "not set",
   "clocks.confirmed": "The set is confirmed: the clock agrees.",
   "clocks.unsure": "The reading is too uncertain to tell whether the clock agrees. Read the clock again.",
-  "clocks.logFailed": "Control {{code}} was read or set, but it could not be saved in the log. Read it with Read clock.",
+  "clocks.logFailed": "{{unit}} was read or set, but it could not be saved in the log. Read it with Read clock.",
   "clocks.severalReaders": "Several readers are connected, so LooL cannot tell which one the control lies on. Disconnect all but the one you set clocks with.",
   "clocks.offsetChanged": "The competition time changed. Controls set before the change are off now: set them again.",
   "clocks.autoStopped": "The automatic mode has stopped and writes nothing more. Read the control with Read clock before you press Start again.",
@@ -1647,7 +1647,10 @@
   "clocks.unitUnknown": "Unknown unit",
   "clocks.serial": "serial {{serial}}",
   "clocks.unverified": "The clock was set, but could not be read back. Read it with Read clock before going on.",
-  "clocks.swapped": "Another unit was laid on while the clock was set, so which one got the time is unknown. Read both with Read clock.",
+  "clocks.swapped": "Another unit (serial {{serial}}) was laid on while the clock was set, so which one got the time is unknown. Read both with Read clock.",
   "clocks.changed": "Another unit was laid on during the read, so nothing was written. Lay one control on at a time and try again.",
-  "clocks.notWritten": "The control did not answer properly, so nothing was written. Turn or move it on the reader and try again."
+  "clocks.notWritten": "The control did not answer properly, so nothing was written. Turn or move it on the reader and try again.",
+  "clocks.role.unit": "Unit",
+  "clocks.readFailed": "The read failed or was too uncertain. Read the clock again.",
+  "clocks.noSerial": "The answer has no serial number for the unit, so LooL cannot tell units apart. Reload the page."
 }
