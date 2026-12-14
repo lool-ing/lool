@@ -4,7 +4,7 @@
 // even when the clock read back afterwards agrees; the automatic mode stops
 // at once and says so, with no beep and no second write.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 
 import { t } from '#lib/i18n/index.ts';
@@ -226,5 +226,55 @@ describe('StationClockView', () => {
     flushSync();
     const text = document.body.textContent ?? '';
     expect(text.includes(t('clocks.offsetChanged'))).toBe(nowMin !== 60);
+  });
+
+  it('Ny omgång: what was set before shows as earlier, and the count starts again', async () => {
+    // Midday, so "i dag" holds: near midnight a minute ago is yesterday.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 14, 11, 0));
+    onTestFinished(() => vi.useRealTimers());
+    const at = Date.now() - 60_000;
+    const set = {
+      event_type: 'station_clock_set',
+      station_code: 31,
+      serial_number: 7,
+      mode: 0x32,
+      offset_before_ms: 4_000,
+      offset_ms: 10,
+      uncertainty_ms: 40,
+      outcome: 'set',
+      clock_offset_min: 60,
+      at_ms: at,
+    };
+    global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const body =
+        init?.method === 'POST'
+          ? { event_type: 'station_clock_round_started', at_ms: at + 1_000 }
+          : { entries: [set], clock_offset_min: 60, course_controls: [31] };
+      expect(init?.method !== 'POST' || String(input).endsWith('/station-clock/round')).toBe(true);
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    component = mount(StationClockView, { target: document.body, props: { competitionId: 'c1' } });
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+        await tick();
+      }
+      flushSync();
+    };
+    await settle();
+    const progress = () => document.querySelector('[data-testid="clocks-progress"]')!.textContent;
+    const row = () => document.querySelector('[data-testid="clocks-row"]')!.textContent;
+    expect(progress()).toContain('1 av 1');
+    expect(row()).toContain('serienr 7');
+    expect(row()).toContain('i dag');
+    document.querySelector<HTMLElement>('[data-testid="clocks-round"]')!.click();
+    await settle();
+    expect(progress()).toContain('0 av 1');
+    expect(progress()).toContain('Omgången startade i dag');
+    expect(row()).toContain('tidigare, i dag');
   });
 });

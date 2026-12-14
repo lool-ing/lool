@@ -3,14 +3,15 @@
 //
 // Setting control clocks needs a reader, so the station-clock routes are
 // mocked with synthetic controls. prepareClocks lists five course controls
-// (one set, one only read and off, one unknown, two not read) and a start
-// unit, starts the
+// (one set, one only read and off, one unknown, one set two days ago and so
+// due, one not read) and a start unit, starts the
 // automatic mode, which sets the fourth, and leaves it running with the
 // result and the list showing; prepareClocksAsleep answers a read with a
 // control that is asleep, and the reader not confirmed back.
 import { expect, type Page } from '@playwright/test';
 
-const AT = Date.UTC(2026, 11, 13, 8, 30);
+// Recent: a set more than a day old is due, not agreeing.
+const AT = Date.now() - 30 * 60_000;
 const base = { uncertainty_ms: 40, clock_offset_min: 60 };
 const ENTRIES = [
   {
@@ -49,6 +50,17 @@ const ENTRIES = [
     uncertainty_ms: null,
     outcome: 'unknown',
     at_ms: AT + 120_000,
+  },
+  {
+    ...base,
+    event_type: 'station_clock_set',
+    station_code: 35,
+    serial_number: 500_135,
+    mode: 0x32,
+    offset_before_ms: 2_000,
+    offset_ms: 30,
+    outcome: 'set',
+    at_ms: AT - 2 * 86_400_000,
   },
 ];
 const SET = {
@@ -90,6 +102,7 @@ async function mock(page: Page, post: { status: number; json: object }): Promise
   await page.reload();
   await expect(page.getByTestId('clocks-row')).toHaveCount(6);
   await expect(page.getByTestId('clocks-list')).toContainText('Start 1');
+  await expect(page.getByTestId('clocks-list')).toContainText('dags att ställa');
 }
 
 export async function prepareClocks(page: Page): Promise<void> {

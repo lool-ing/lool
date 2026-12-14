@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import type { StationClockEntry } from '#lib/api/client.ts';
 import {
   autoSet,
+  SET_DUE_MS,
   clockRows,
   codesDone,
   formatOffset,
@@ -178,6 +179,34 @@ describe('clockRows', () => {
       [null, 'todo'],
       [9, 'agrees'],
     ]);
+  });
+});
+
+describe('rounds and age', () => {
+  const round = (at: number) => ({ event_type: 'station_clock_round_started' as const, at_ms: at });
+  const unit = (e: StationClockEntry, serial: number) => ({ ...e, serial_number: serial });
+
+  it('a new round leaves earlier rows not done until set again in it', () => {
+    const before = [unit(set(31, 4_000, 10, 1), 7), unit(set(32, 4_000, 10, 2), 8)];
+    const rows = clockRows([...before, round(3)], 60, [31, 32]);
+    expect(rows.map((r) => [r.code, r.state, r.at_ms])).toEqual([
+      [31, 'earlier', 1],
+      [32, 'earlier', 2],
+    ]);
+    expect(codesDone(rows, [31, 32])).toBe(0);
+    const again = clockRows([...before, round(3), unit(set(31, 20, 10, 4), 7)], 60, [31, 32]);
+    expect(again.map((r) => r.state)).toEqual(['agrees', 'earlier']);
+    expect(codesDone(again, [31, 32])).toBe(1);
+  });
+
+  it('a set more than a day old is due, not agreeing; a wrong clock still reads off', () => {
+    const now = 100 * SET_DUE_MS;
+    const rows = (at: number, off = 10) =>
+      clockRows([unit(set(31, 4_000, off, at), 7)], 60, [31], now);
+    expect(rows(now - SET_DUE_MS - 1)[0]!.state).toBe('due');
+    expect(rows(now - SET_DUE_MS + 1)[0]!.state).toBe('agrees');
+    expect(rows(now - 2 * SET_DUE_MS, 3_000)[0]!.state).toBe('off');
+    expect(codesDone(rows(now - SET_DUE_MS - 1), [31])).toBe(0);
   });
 });
 

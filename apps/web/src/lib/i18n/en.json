@@ -1654,5 +1654,12 @@
   "clocks.readFailed": "The read failed or was too uncertain. Read the clock again.",
   "clocks.noSerial": "The answer has no serial number for the unit, so LooL cannot tell units apart. Reload the page.",
   "clocks.unreadable": "The control answers, but its clock could not be read: perhaps it was never set, or this computer disturbed the read. Read again, or set it with Start.",
-  "clocks.doneChanged": "{{unit}} was just set but now reads wrong, unsure or not at all, see the list. Lay it on the reader and press Start to set it again."
+  "clocks.doneChanged": "{{unit}} was just set but now reads wrong, unsure or not at all, see the list. Lay it on the reader and press Start to set it again.",
+  "clocks.newRound": "New round",
+  "clocks.roundSince": "The round started {{when}}.",
+  "clocks.state.earlier": "earlier, {{when}}",
+  "clocks.state.due": "due to be set",
+  "clocks.today": "today {{time}}",
+  "clocks.yesterday": "yesterday {{time}}",
+  "clocks.onDay": "{{date}} {{time}}"
 }
