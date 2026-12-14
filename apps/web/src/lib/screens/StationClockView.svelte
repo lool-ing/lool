@@ -203,6 +203,8 @@
     else if (end !== 'stopped') {
       ended = t('clocks.autoStopped');
       if ('error' in end && end.error === 'done_changed' && end.entry) {
+        // Record what it reads now, so its row and the count follow.
+        await send('check');
         const unit = unitName(end.entry.station_code, end.entry.mode);
         error = t('clocks.doneChanged', { unit });
       } else if ('error' in end) error ??= known(end.error) ?? null;
@@ -281,6 +283,8 @@
         <strong>{t('clocks.autoOn')}</strong>
         {#if note?.kind === 'swap'}
           {t('clocks.autoSwap', { unit: unitName(note.entry.station_code, note.entry.mode) })}
+        {:else if note?.kind === 'recheck'}
+          {t('clocks.autoRecheck', { unit: unitName(note.entry.station_code, note.entry.mode) })}
         {:else if note?.kind === 'adjust'}
           {t('clocks.autoAdjust')}
         {:else}

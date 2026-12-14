@@ -162,7 +162,8 @@ export function formatOffset(ms: number, decimal: string): string {
 export type AutoNote =
   | { kind: 'place' } // nothing on the reader: lay the next control on it
   | { kind: 'adjust' } // no control answers: wake it, turn or move it
-  | { kind: 'swap'; entry: StationClockEntry }; // set: take it away
+  | { kind: 'swap'; entry: StationClockEntry } // set: take it away
+  | { kind: 'recheck'; entry: StationClockEntry }; // a done unit read unsure: reading again
 
 /** Why it ended: stopped, nothing answered for long, an error code, or a set
  * that was not confirmed or does not agree. */
@@ -224,15 +225,20 @@ export async function autoSet(d: AutoDeps, o = AUTO): Promise<AutoEnd> {
     if (typeof p === 'string' && STOP.has(p)) return { error: p };
     const set = typeof p === 'string' ? undefined : done.get(p.serial);
     if (set) {
-      // A done unit still lies there; its clock must still agree. If not, a
-      // read decides, not a second write.
-      const p2 = p as Probe;
-      if (p2.offset_ms === null || !agrees(p2.offset_ms, p2.uncertainty_ms)) {
+      // A done unit still lies there; its clock must still agree. Clearly
+      // off: a read decides, not a second write. Unsure: read it again.
+      const { offset_ms: off, uncertainty_ms: within } = p as Probe;
+      if (off !== null && Math.abs(off) - (within ?? 0) > AGREE_MS) {
         return { error: 'done_changed', entry: set };
       }
-      idle = 0;
       held = true;
-      d.note({ kind: 'swap', entry: set });
+      if (off !== null && agrees(off, within)) {
+        idle = 0;
+        d.note({ kind: 'swap', entry: set });
+      } else {
+        if (++idle >= o.maxIdle) return 'idle';
+        d.note({ kind: 'recheck', entry: set });
+      }
     } else if (typeof p === 'string') {
       // Nothing answers, or the read failed: no sign of what lies there.
       if (++idle >= o.maxIdle) return 'idle';
