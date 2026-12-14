@@ -166,8 +166,9 @@ failure the error context and, on a retry, the trace.
 - A real second device on the LAN: e2e plays the helper and public roles
   through mocked answers; the gate itself is unit-tested in `apps/edge`.
 - Known gaps the access spec marks `fixme`: a helper with another
-  competition's code gets load errors instead of the code form (#19), and
-  Eventor publish opens without a code (#20).
+  competition's code gets load errors instead of the code form (#19),
+  Eventor publish opens without a code (#20), and Inställningar shows a
+  helper the raw `operator_only` (#22).
 - A real SportIdent station and printer: e2e has no reader by design.
 - Whether a screen reads well under race-day stress: that is the critique
   and the click-through above.
