@@ -232,7 +232,9 @@ describe('StationClockView', () => {
     // Midday, so "i dag" holds: near midnight a minute ago is yesterday.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.UTC(2026, 11, 14, 11, 0));
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const at = Date.now() - 60_000;
     const set = {
       event_type: 'station_clock_set',
