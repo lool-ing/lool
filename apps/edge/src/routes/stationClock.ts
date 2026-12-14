@@ -93,7 +93,8 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       .select({ payload: events.payload, at: events.eventTimeMs })
       .from(events)
       .where(and(eq(events.competitionId, req.params.id), inArray(events.eventType, [...TYPES])))
-      .orderBy(asc(events.eventTimeMs), asc(events.localSeq))
+      // The order recorded, not the wall clock: this computer's may have been set back.
+      .orderBy(asc(events.localSeq))
       .all();
     const codes = app.loolDb.db
       .selectDistinct({ code: controls.code })
