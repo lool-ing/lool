@@ -10,7 +10,7 @@ import { ACCESS_COMPS, mockCompetitions } from './helpers/access.ts';
 // The failures these tests provoke: the list load and a wrong code.
 test.use({ expectedErrors: /^GET \S+\/api\/competitions → 503$|^POST \S+\/access → 401$/ });
 
-test('a failed load is not a failed login, and retry fills the select', async ({ page }) => {
+test('a failed load is not a failed login, and retry fills the select @phone', async ({ page }) => {
   let calls = 0;
   await page.route('**/api/competitions', (route) => {
     if (route.request().method() !== 'GET') return route.continue();
@@ -27,7 +27,7 @@ test('a failed load is not a failed login, and retry fills the select', async ({
   await expect(page.getByText('Kunde inte hämta tävlingar.')).toHaveCount(0);
 });
 
-test('the empty text waits for the list to load', async ({ page }) => {
+test('the empty text waits for the list to load @phone', async ({ page }) => {
   await page.route('**/api/competitions', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     await new Promise((r) => setTimeout(r, 1000));
@@ -40,7 +40,7 @@ test('the empty text waits for the list to load', async ({ page }) => {
   await expect(page.getByText('Välj tävling och skriv koden')).toHaveCount(0);
 });
 
-test('a wrong code is not a failed load', async ({ page }) => {
+test('a wrong code is not a failed load @phone', async ({ page }) => {
   await mockCompetitions(page, ACCESS_COMPS);
   await page.route('**/access', (route) =>
     route.request().method() === 'POST'
@@ -55,13 +55,13 @@ test('a wrong code is not a failed load', async ({ page }) => {
   await expect(page.getByText('Kunde inte hämta tävlingar.')).toHaveCount(0);
 });
 
-test('an empty list says there is nothing to log in to', async ({ page }) => {
+test('an empty list says there is nothing to log in to @phone', async ({ page }) => {
   await mockCompetitions(page, []);
   await page.goto('/access');
   await expect(page.getByText('Inga tävlingar att logga in på.')).toBeVisible();
 });
 
-test('the code field has a label, a placeholder and a linked hint', async ({ page }) => {
+test('the code field has a label, a placeholder and a linked hint @phone', async ({ page }) => {
   await mockCompetitions(page, ACCESS_COMPS);
   await page.goto('/access');
   const code = page.getByLabel('Kod', { exact: true });
@@ -73,7 +73,7 @@ test('the code field has a label, a placeholder and a linked hint', async ({ pag
   expect(await code.getAttribute('aria-describedby')).toContain(hintId!);
 });
 
-test('the disabled button says why', async ({ page }) => {
+test('the disabled button says why @phone', async ({ page }) => {
   await mockCompetitions(page, ACCESS_COMPS);
   await page.goto('/access');
   await expect(page.getByText('Välj tävling och skriv koden')).toBeVisible();
