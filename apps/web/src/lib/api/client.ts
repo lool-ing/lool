@@ -1941,6 +1941,7 @@ export function probeStationClock(competitionId: string): Promise<{
   mode: number;
   offset_ms: number;
   uncertainty_ms: number;
+  clock_offset_min: number;
   reader_mode_unknown: boolean;
 }> {
   return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock/probe`, {
