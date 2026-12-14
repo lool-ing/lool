@@ -10,7 +10,11 @@
 //                                                   { expect_serial }: only
 //                                                   that unit
 //   POST /api/competitions/:id/station-clock/probe  which unit lies on the
-//                                                   reader; recorded nowhere
+//                                                   reader, recorded only
+//                                                   when body { done_serials }
+//                                                   (set this run) names it
+//                                                   and its clock reads off
+//                                                   or not at all
 //   GET  /api/competitions/:id/station-clock        every check and set, the
 //                                                   competition clock now and
 //                                                   the codes on the courses
@@ -57,6 +61,7 @@ import {
   type EventPayload,
 } from '../db/schema.ts';
 import { insertEvent } from '../si/eventInserter.ts';
+import { clockReading } from '@lool-ing/shared-types';
 import { competitionClockOffsetMin } from '../time/competitionClock.ts';
 
 const TYPES = ['station_clock_checked', 'station_clock_set'] as const;
@@ -115,7 +120,9 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
   for (const action of ['check', 'set', 'probe'] as const) {
     app.post<{
       Params: { id: string };
-      Body: { expect_serial?: unknown; expect_clock_offset_min?: unknown } | undefined;
+      Body:
+        | { expect_serial?: unknown; expect_clock_offset_min?: unknown; done_serials?: unknown }
+        | undefined;
     }>(`/api/competitions/:id/station-clock/${action}`, async (req, reply) => {
       const { id } = req.params;
       const expectSerial = action === 'set' ? req.body?.expect_serial : undefined;
@@ -125,6 +132,10 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       const expectOffset = action === 'set' ? req.body?.expect_clock_offset_min : undefined;
       if (expectOffset !== undefined && !Number.isInteger(expectOffset)) {
         return reply.code(400).send({ error: 'invalid_expect_clock_offset_min' });
+      }
+      const doneSerials = action === 'probe' ? (req.body?.done_serials ?? []) : [];
+      if (!Array.isArray(doneSerials) || !doneSerials.every(isSerial)) {
+        return reply.code(400).send({ error: 'invalid_done_serials' });
       }
 
       // Whether the reader's direct mode was confirmed after the coupled
@@ -183,8 +194,15 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                 uncertainty_ms: null,
               };
             }
-            // Waiting for a set control to be taken away: not a check.
-            if (action === 'probe') {
+            // Waiting for a set control to be taken away: not a check, unless
+            // a unit set this run now reads off or not at all. Recorded here,
+            // in the same request: another unit may lie there by the next.
+            const changed =
+              unit.serial_number != null &&
+              doneSerials.includes(unit.serial_number) &&
+              (unit.offset_ms === null ||
+                clockReading(unit.offset_ms, unit.uncertainty_ms) === 'off');
+            if (action === 'probe' && !changed) {
               return {
                 ...unit,
                 clock_offset_min: clockOffsetMin,

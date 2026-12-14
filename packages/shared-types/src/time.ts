@@ -104,6 +104,21 @@ export function epochToClockSeconds(epochMs: number, offsetMin: number): number 
   return (((clock % DAY_MS) + DAY_MS) % DAY_MS) / 1000;
 }
 
+/** Within this a control clock agrees: a coupled read is good to a few
+ * hundred ms, and punches still land on the right second. */
+export const CLOCK_AGREE_MS = 500;
+
+/** A control clock's reading: within CLOCK_AGREE_MS all of its uncertainty
+ * included, clearly beyond it, or neither (no reading, or too uncertain). */
+export function clockReading(
+  offsetMs: number | null,
+  uncertaintyMs: number | null
+): 'agrees' | 'off' | 'unknown' {
+  if (offsetMs === null) return 'unknown';
+  if (Math.abs(offsetMs) + (uncertaintyMs ?? 0) <= CLOCK_AGREE_MS) return 'agrees';
+  return Math.abs(offsetMs) - (uncertaintyMs ?? 0) > CLOCK_AGREE_MS ? 'off' : 'unknown';
+}
+
 /** Epoch ms → 'HH:MM:SS' on the competition clock. */
 export function formatClockTime(epochMs: number, offsetMin: number): string {
   const secs = Math.floor(epochToClockSeconds(epochMs, offsetMin));

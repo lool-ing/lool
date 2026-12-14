@@ -159,6 +159,8 @@ export {
   parseTimeOfDay,
   startBeforeFinishMs,
   finishAfterStartMs,
+  CLOCK_AGREE_MS,
+  clockReading,
 } from './time.ts';
 
 // --- Guess-your-time form (contracts for edge, web and mirror) -----------
