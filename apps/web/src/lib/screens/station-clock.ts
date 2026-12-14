@@ -4,17 +4,10 @@
 // and sets, and how an offset reads. Offsets come from the edge already on
 // the competition clock (ADR-0009).
 
+import { clockReading } from '@lool-ing/shared-types';
 import type { StationClockEntry } from '#lib/api/client.ts';
 
-/** Within this a clock agrees: a coupled read is good to a few hundred ms,
- * and punches still land on the right second. */
-export const AGREE_MS = 500;
-
 export type ClockState = 'agrees' | 'off' | 'unknown';
-
-/** A reading within AGREE_MS, all of its uncertainty included. */
-const agrees = (offsetMs: number, uncertaintyMs: number | null): boolean =>
-  Math.abs(offsetMs) + (uncertaintyMs ?? 0) <= AGREE_MS;
 type SetEntry = Extract<StationClockEntry, { event_type: 'station_clock_set' }>;
 
 export interface ClockRow {
@@ -57,8 +50,7 @@ export function stateOf(e: StationClockEntry, offsetMs = e.offset_ms): ClockStat
   if (offsetMs === null || (e.event_type === 'station_clock_set' && e.outcome !== 'set')) {
     return 'unknown';
   }
-  if (agrees(offsetMs, e.uncertainty_ms)) return 'agrees';
-  return Math.abs(offsetMs) - (e.uncertainty_ms ?? 0) > AGREE_MS ? 'off' : 'unknown';
+  return clockReading(offsetMs, e.uncertainty_ms);
 }
 
 /** Entries oldest first → one row per unit, by code, the courses' codes no
@@ -177,8 +169,9 @@ export interface AutoDeps {
   set(expectSerial: number): Promise<StationClockEntry | string>;
   /** The unit on the reader and its clock's offset (null: no reading), or an
    * error code as for `set` ('no_serial': an answer without a serial
-   * number). Records nothing. */
-  probe(): Promise<Probe | string>;
+   * number). Records the read only of a unit in `done` (set this run) that
+   * reads off or not at all. */
+  probe(done: number[]): Promise<Probe | string>;
   sleep(ms: number): Promise<void>;
   running(): boolean;
   note(n: AutoNote): void;
@@ -205,6 +198,7 @@ const STOP = new Set([
   'several_readers',
   'competition_not_found',
   'no_serial',
+  'log_failed',
 ]);
 
 /** Set each unit laid on the reader, once a run: read which unit lies
@@ -220,23 +214,23 @@ export async function autoSet(d: AutoDeps, o = AUTO): Promise<AutoEnd> {
   let held = false; // a done unit lay on the reader at the last probe
   let idle = 0;
   while (d.running()) {
-    const p = await d.probe();
+    const p = await d.probe([...done.keys()]);
     if (!d.running()) break;
     if (typeof p === 'string' && STOP.has(p)) return { error: p };
     const set = typeof p === 'string' ? undefined : done.get(p.serial);
     if (set) {
-      // A done unit still lies there; its clock must still agree. Clearly
-      // off: a read decides, not a second write. Unsure: read it again.
+      // A done unit still lies there; its clock must still agree. Off or no
+      // reading: the probe recorded it, and the run ends (no second write).
+      // Unsure: read it again, and end if it never reads clearly.
       const { offset_ms: off, uncertainty_ms: within } = p as Probe;
-      if (off !== null && Math.abs(off) - (within ?? 0) > AGREE_MS) {
-        return { error: 'done_changed', entry: set };
-      }
+      const reading = clockReading(off, within);
+      if (off === null || reading === 'off') return { error: 'done_changed', entry: set };
       held = true;
-      if (off !== null && agrees(off, within)) {
+      if (reading === 'agrees') {
         idle = 0;
         d.note({ kind: 'swap', entry: set });
       } else {
-        if (++idle >= o.maxIdle) return 'idle';
+        if (++idle >= o.maxIdle) return { error: 'done_unsure', entry: set };
         d.note({ kind: 'recheck', entry: set });
       }
     } else if (typeof p === 'string') {
