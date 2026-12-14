@@ -321,6 +321,7 @@ describe('autoSet', () => {
 
   it.each([
     ['is off', (r: Reader) => (r.on!.off = 3_600_000)],
+    ['reads unsure', (r: Reader) => (r.on!.off = 480)], // 480 ± 40: either side of 500
     ['gives no reading', (r: Reader) => (r.unread = true)],
   ])('a done unit whose clock then %s ends it: a read decides, not a write', async (_, spoil) => {
     const rd = reader((n, r) => n === 1 && spoil(r));
@@ -330,24 +331,6 @@ describe('autoSet', () => {
     expect(writes(rd.calls)).toEqual(['set 1']);
     // The probes name the units set this run, so the edge records that read.
     expect(rd.probed).toEqual([[], [1]]);
-  });
-
-  it('a done unit read unsure is read again; never clearly, it ends unsure', async () => {
-    const rd = reader((n, r) => {
-      if (n === 1) r.on!.off = 480; // 480 ± 40: neither within 500 nor clearly beyond
-      if (n === 2) r.on!.off = 10;
-      if (n === 3) rd.stop();
-    });
-    rd.r.on = unit31();
-    await autoSet(rd.deps);
-    expect(writes(rd.calls)).toEqual(['set 1']);
-    expect(rd.notes.map((n) => n.kind)).toEqual(['swap', 'recheck', 'swap']);
-
-    const never = reader((n, r) => n === 1 && (r.on!.off = 480));
-    never.r.on = unit31();
-    const end = await autoSet(never.deps, { pauseMs: 0, maxIdle: 3 });
-    expect(end).toMatchObject({ error: 'done_unsure', entry: { station_code: 31 } });
-    expect(writes(never.calls)).toEqual(['set 1']);
   });
 
   it('a set answered without the serial number it was for stops it, without a beep', async () => {

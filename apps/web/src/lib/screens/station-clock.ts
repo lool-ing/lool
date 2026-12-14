@@ -154,8 +154,7 @@ export function formatOffset(ms: number, decimal: string): string {
 export type AutoNote =
   | { kind: 'place' } // nothing on the reader: lay the next control on it
   | { kind: 'adjust' } // no control answers: wake it, turn or move it
-  | { kind: 'swap'; entry: StationClockEntry } // set: take it away
-  | { kind: 'recheck'; entry: StationClockEntry }; // a done unit read unsure: reading again
+  | { kind: 'swap'; entry: StationClockEntry }; // set: take it away
 
 /** Why it ended: stopped, nothing answered for long, an error code, or a set
  * that was not confirmed or does not agree. */
@@ -169,8 +168,8 @@ export interface AutoDeps {
   set(expectSerial: number): Promise<StationClockEntry | string>;
   /** The unit on the reader and its clock's offset (null: no reading), or an
    * error code as for `set` ('no_serial': an answer without a serial
-   * number). Records the read only of a unit in `done` (set this run) that
-   * reads off or not at all. */
+   * number). Records the read only of a unit in `done` (set this run) whose
+   * clock no longer agrees. */
   probe(done: number[]): Promise<Probe | string>;
   sleep(ms: number): Promise<void>;
   running(): boolean;
@@ -219,20 +218,14 @@ export async function autoSet(d: AutoDeps, o = AUTO): Promise<AutoEnd> {
     if (typeof p === 'string' && STOP.has(p)) return { error: p };
     const set = typeof p === 'string' ? undefined : done.get(p.serial);
     if (set) {
-      // A done unit still lies there; its clock must still agree. Off or no
-      // reading: the probe recorded it, and the run ends (no second write).
-      // Unsure: read it again, and end if it never reads clearly.
+      // A done unit still lies there; its clock must still agree. If not
+      // (off, unsure or no reading), the probe recorded that read and the
+      // run ends, with no second write.
       const { offset_ms: off, uncertainty_ms: within } = p as Probe;
-      const reading = clockReading(off, within);
-      if (off === null || reading === 'off') return { error: 'done_changed', entry: set };
+      if (clockReading(off, within) !== 'agrees') return { error: 'done_changed', entry: set };
+      idle = 0;
       held = true;
-      if (reading === 'agrees') {
-        idle = 0;
-        d.note({ kind: 'swap', entry: set });
-      } else {
-        if (++idle >= o.maxIdle) return { error: 'done_unsure', entry: set };
-        d.note({ kind: 'recheck', entry: set });
-      }
+      d.note({ kind: 'swap', entry: set });
     } else if (typeof p === 'string') {
       // Nothing answers, or the read failed: no sign of what lies there.
       if (++idle >= o.maxIdle) return 'idle';

@@ -1940,15 +1940,16 @@ export function postStationClock(
   );
 }
 
-/** Which unit lies on the reader and its offset; recorded nowhere. */
-/** `doneSerials`: units set this run; the edge records the read of one that
- * reads off or not at all, and then answers with the entry (event_type…). */
+/** Which unit lies on the reader and its offset. `doneSerials`: units set
+ * this run; the edge records the read of one whose clock no longer agrees,
+ * and then answers with the entry (event_type, at_ms, clock_offset_min_now). */
 export function probeStationClock(
   competitionId: string,
   doneSerials: number[] = []
 ): Promise<{
   event_type?: 'station_clock_checked';
   at_ms?: number;
+  clock_offset_min_now?: number;
   station_code: number;
   serial_number: number;
   mode: number;
