@@ -74,6 +74,10 @@ class MockControl {
   dropDirect = 0;
   /** Awaited as each SET_MS direct arrives: the reader going back. */
   onDirect = async (): Promise<void> => {};
+  /** Added to the clock at each SET_TIME: the read-back then shows it. */
+  driftAfterSet = 0;
+  /** SIGNALs answered: beeps. */
+  signals = 0;
   async sendMessage(message: SiMessageWithoutMode): Promise<number[][]> {
     const { command, parameters } = message;
     if (command === proto.cmd.SET_TIME) this.onSet();
@@ -102,13 +106,16 @@ class MockControl {
     } else if (command === proto.cmd.SET_TIME || command === proto.cmd.GET_TIME) {
       if (command === proto.cmd.SET_TIME) {
         this.sets++;
-        this.skew = fromBytes(parameters, this.offsetMin) - Date.now();
+        this.skew = fromBytes(parameters, this.offsetMin) - Date.now() + this.driftAfterSet;
         this.unset = false;
         if (this.silentAfterSet) this.fail.add(proto.cmd.GET_TIME);
       }
       const time = toBytes(Date.now() + this.skew, this.offsetMin);
       if (this.unset) time[1] = 0;
       reply = [command, 9, code >> 8, code & 0xff, ...time];
+    } else if (command === proto.cmd.SIGNAL) {
+      this.signals++;
+      reply = [command, 3, code >> 8, code & 0xff, parameters[0]!];
     }
     if (this.swap?.cmd === command) [this.unit, this.swap] = [this.swap.to, null];
     return Promise.resolve([reply]);
@@ -561,6 +568,37 @@ describe('station clock', () => {
     const body = (await post('set')).json();
     assert.equal(body.outcome, 'set');
     near(body.offset_ms, 0);
+  });
+
+  test('a set by serial number makes the unit beep only when its time is good', async () => {
+    const set = async () => (await post('set', { expect_serial: 1001 })).json();
+    const good = await set();
+    assert.deepEqual([good.outcome, good.beep, control.signals], ['set', 'confirmed', 1]);
+    assert.equal((logged().at(-1)!.payload as { beep?: string }).beep, 'confirmed');
+
+    control.driftAfterSet = 2_000; // the time read back is off: no beep
+    const off = await set();
+    assert.deepEqual([off.outcome, off.beep, control.signals], ['set', 'withheld', 1]);
+    control.driftAfterSet = 0;
+
+    control.fail.add(proto.cmd.SIGNAL); // sent, never answered
+    assert.equal((await set()).beep, 'unconfirmed');
+    control.fail.delete(proto.cmd.SIGNAL);
+
+    const manual = (await post('set')).json(); // no serial number: no beep asked for
+    assert.deepEqual([manual.outcome, manual.beep, control.signals], ['set', undefined, 1]);
+  });
+
+  test("a step in this computer's clock after the beep: it beeped, but the set is unverified", async (t) => {
+    const real = Date.now;
+    t.after(() => (Date.now = real));
+    let step = 0;
+    Date.now = () => real() + step;
+    control.onDirect = async () => {
+      step = 1_000; // after SIGNAL, while the reader goes back to direct mode
+    };
+    const body = (await post('set', { expect_serial: 1001 })).json();
+    assert.deepEqual([body.outcome, body.beep, control.signals], ['unverified', 'confirmed', 1]);
   });
 
   test('GET lists in the order recorded across node ids', async () => {
