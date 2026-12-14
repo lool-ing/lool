@@ -35,14 +35,20 @@ const expand = (r: Recording, v: unknown): unknown => {
 const recording = (): Recording =>
   JSON.parse(readFileSync(path.join(APP, 'recording.json'), 'utf-8')) as Recording;
 
+/** Files the demo asked for that docs/ lacks, other than a page: the shared
+ * fixture does not judge answers a test mocks, and every answer here is one. */
+const missing: string[] = [];
+test.afterEach(() => expect(missing.splice(0), 'missing from docs/').toEqual([]));
+
 /** The demo at `at` (under /app/), served as Pages serves docs/. */
 async function open(page: Page, at: string): Promise<void> {
   await page.context().route(`${SITE}/**`, (route) => {
     const p = decodeURIComponent(new URL(route.request().url()).pathname);
     const file = path.join(DOCS, p.endsWith('/') ? `${p}index.html` : p);
-    return existsSync(file)
-      ? route.fulfill({ path: file })
-      : route.fulfill({ status: 404, path: path.join(DOCS, '404.html') });
+    if (existsSync(file)) return route.fulfill({ path: file });
+    // A page goes through 404.html on purpose, as Pages sends it.
+    if (route.request().resourceType() !== 'document') missing.push(p);
+    return route.fulfill({ status: 404, path: path.join(DOCS, '404.html') });
   });
   // ?to= as docs/404.html sends it; the reload test goes through the 404.
   await page.goto(`${SITE}/app/?to=${encodeURIComponent(`/${at}`)}`);
