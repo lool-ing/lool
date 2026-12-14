@@ -54,10 +54,14 @@ export const test = base.extend<{ expectedErrors: RegExp | undefined; failOnErro
         answers.push(
           r
             .serverAddr()
-            .catch(() => 'page closed')
-            .then((addr) => {
-              // No server address: the test's own route.fulfill answered.
-              if (addr) note(`${r.request().method()} ${r.url()} → ${r.status()}`);
+            .then(
+              (addr) => addr && '',
+              // Not known once the page has closed: count it, and say so.
+              () => ' (page closed before its origin was known)'
+            )
+            .then((why) => {
+              // No server address (null): the test's own route.fulfill answered.
+              if (why !== null) note(`${r.request().method()} ${r.url()} → ${r.status()}${why}`);
             })
         );
       });
