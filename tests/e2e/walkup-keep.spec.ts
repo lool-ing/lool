@@ -4,7 +4,7 @@
 // outside or Escape, and after Avbryt the card stays on the readout to be
 // entered later.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
 
 test('a tap outside or Escape keeps the walk-up; after Avbryt the card can be entered again', async ({

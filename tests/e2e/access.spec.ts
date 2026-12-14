@@ -4,8 +4,11 @@
 // Helper login: a failed list load is not a failed login, an empty list
 // says so, the code field has a label and a hint, and the disabled button
 // says why.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { ACCESS_COMPS, mockCompetitions } from './helpers/access.ts';
+
+// The failures these tests provoke: the list load and a wrong code.
+test.use({ expectedErrors: /^GET \S+\/api\/competitions → 503$|^POST \S+\/access → 401$/ });
 
 test('a failed load is not a failed login, and retry fills the select', async ({ page }) => {
   let calls = 0;

@@ -15,10 +15,13 @@
 // Test isolation: serial (shares the bridge DB with the other e2e
 // specs).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
+
+// The failed results load this spec provokes.
+test.use({ expectedErrors: /^GET \S+\/results → 500$|^GET \S+\/api\/competitions\/[^/]+ → 500$/ });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COURSEDATA_FIXTURE = path.resolve(

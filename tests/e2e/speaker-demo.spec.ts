@@ -5,7 +5,7 @@
 // 1366×768 laptop its eight classes need more height than the window has; the
 // board scrolls above the playback bar instead of covering it.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 

@@ -3,7 +3,7 @@
 // "Gissa din tid" on Tävlingsinfo against the real edge (ADR-0019): the
 // form saves and shows the class rules, a class rule saves, and the block
 // keeps the ADR-0011 floors at 1366×768. Synthetic data only.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { BASE } from './helpers/seed.ts';
 import { openInfo } from './helpers/info.ts';
 import { smallTargets, smallText } from './helpers/floors.ts';

@@ -30,7 +30,7 @@
 //   - walkup-hc-phone / walkup-hc-email (contact inputs)
 //   - walkup-eventor-fill ("fetched from Eventor" note)
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';

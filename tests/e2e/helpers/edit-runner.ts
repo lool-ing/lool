@@ -4,7 +4,7 @@
 // The edit dialog's "Start och stämplingar" block: seeded reads and the
 // floor/a11y states. Synthetic data only. Competition clock is CEST (+2 h),
 // so a drawn start of 09:57:00 local is 07:57Z.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { BASE, seedCompetition, simulateRead } from './seed.ts';
 import { openRunners, seedRunners } from './runners.ts';
 

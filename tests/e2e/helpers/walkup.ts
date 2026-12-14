@@ -4,7 +4,7 @@
 // States of the walk-up modal (Direktanmälan) that show its conditional
 // parts. Each reloads the readout with ?walkup=<card>, so routes set
 // here are in place before the modal mounts.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 const CARD = 7_500_123;
 

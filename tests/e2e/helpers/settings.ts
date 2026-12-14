@@ -4,7 +4,7 @@
 // Puts /installningar into the states its changed parts show in: group
 // headings, the Liveresultat result text, a helper-code error, a revealed
 // helper code with its hint, and the MeOS "Sparat". All endpoints mocked.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 /** Other specs run in parallel and change the shared active competition:
  * make this page see `id` as the active one. */

@@ -5,7 +5,7 @@
 // both modes; violations already known (a11y-known.json, rule + target)
 // are allowed until fixes them, and the list may only shrink.
 
-import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from './helpers/test.ts';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
@@ -70,6 +70,11 @@ import {
   prepareHyrbrickorOpen,
 } from './helpers/hyrbrickor.ts';
 import { prepareExport, prepareExportError } from './helpers/export.ts';
+
+// Each state is reached by mocking failed requests (the prepare helpers);
+// the screens' own specs check their console and network, so here only
+// uncaught errors and unexpected console lines fail.
+test.use({ expectedErrors: / → [45]\d\d$|failed: net::ERR_FAILED$|^console\.error: .*ApiError: / });
 
 // Buttons fade their colours (0.12 s): switch transitions off so axe never
 // reads a mid-fade colour. (Not reducedMotion: it also drops scrim blur.)

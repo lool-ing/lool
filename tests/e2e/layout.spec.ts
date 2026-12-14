@@ -4,7 +4,7 @@
 // X1/X2 (UI audit 2026-10-09): drawer at ≤1024 px, sidebar reachable at
 // 1366×768, readout card not squeezed by the history rail.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { seedCompetition, simulateRead, useDrawnStarts } from './helpers/seed.ts';
 import { pinActive } from './helpers/settings.ts';
 

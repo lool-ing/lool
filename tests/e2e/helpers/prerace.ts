@@ -5,7 +5,7 @@
 // from the start time, D21 is an open class timed from the start time. Its
 // own competition, so the shared one keeps showing other screens what they
 // expect.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { BASE, seedCompetition } from './seed.ts';
 
 export async function seedNoStartTimes(

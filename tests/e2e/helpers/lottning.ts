@@ -4,7 +4,7 @@
 // Floor/a11y states for the draw screen. Mocks go in before the page
 // loads or the action that reads them; every changed element is asserted
 // visible at the end of its state.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { BASE, seedCompetition, useDrawnStarts } from './seed.ts';
 
 const LOTTNING = '**/api/competitions/*/lottning/*';

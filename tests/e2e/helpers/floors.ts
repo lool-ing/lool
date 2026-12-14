@@ -7,7 +7,7 @@
 // visually hidden (clipped 1 px) elements, the skip link and the receipt
 // paper preview (`.receipt-wrap .paper`, ESC/POS sizes). The mirror's own
 // head and tabs are measured.
-import type { Page } from '@playwright/test';
+import type { Page } from './test.ts';
 
 export type FloorOpts = {
   /** CSS selector to measure inside; default the whole page. */
