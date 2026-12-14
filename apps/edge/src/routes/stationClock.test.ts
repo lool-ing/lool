@@ -273,6 +273,37 @@ describe('station clock', () => {
     assert.equal(res.json().clock_offset_min, localMin + 60);
   });
 
+  test('several readers connected: refused, nothing written', async () => {
+    const other = new MockControl();
+    app.bridgeLifecycles = [lifecycle(control), lifecycle(other)] as typeof app.bridgeLifecycles;
+    const res = await post('set');
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.json().error, 'several_readers');
+    assert.equal(control.sets + other.sets, 0);
+    assert.equal(logged().length, 0);
+  });
+
+  test('the one reader connected is used, not a disconnected one listed first', async () => {
+    const gone = { ...lifecycle(new MockControl()), status: () => ({ connected: false }) };
+    app.bridgeLifecycles = [gone, lifecycle(control)] as unknown as typeof app.bridgeLifecycles;
+    const res = await post('set');
+    assert.equal(res.statusCode, 200);
+    assert.equal(control.sets, 1);
+  });
+
+  test('a set the log cannot store: log_failed, with what the clock was set to', async () => {
+    control.skew = HOUR + 5_000;
+    handle.db.$client.exec(
+      `CREATE TRIGGER no_log BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END`
+    );
+    const res = await post('set');
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.json().error, 'log_failed');
+    assert.equal(res.json().entry.outcome, 'set');
+    near(res.json().entry.offset_ms, 0);
+    assert.equal(control.sets, 1);
+  });
+
   test('GET lists the codes on the courses, each once, in order', async () => {
     const db = handle.db;
     const ctrl = (code: number) => {

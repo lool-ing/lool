@@ -17,13 +17,16 @@
 // ADR-0003), so it is evidence afterwards. Offsets are against the
 // competition clock (ADR-0009), not this computer's zone.
 //
-// Errors: 404 competition_not_found, 503 no_reader, 503 station_asleep
-// (wake the control with a card), 409 dst_gap (the competition clock's time
-// does not exist in this computer's zone, within an hour of a DST switch),
-// 500 clock_failed. A set that fails after a station answered (the write
-// unconfirmed, or confirmed but not read back) is recorded and answered
-// with outcome 'unknown', never as set. reader_mode_unknown: the reader may
-// still forward to the control; card reads need a reconnect.
+// Errors: 404 competition_not_found, 503 no_reader, 409 several_readers
+// (which one holds the control is not clear), 503 station_asleep (wake the
+// control with a card; nothing was written), 409 dst_gap (the competition
+// clock's time does not exist in this computer's zone, within an hour of a
+// DST switch), 500 clock_failed (a set may have written), 500 log_failed (the
+// clock was read or set but the event not stored; `entry` says what it was).
+// A set that fails after a station answered (the write unconfirmed, or
+// confirmed but not read back) is recorded and answered with outcome
+// 'unknown', never as set. reader_mode_unknown: the reader may still forward
+// to the control; card reads need a reconnect.
 
 import type { FastifyInstance } from 'fastify';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -110,19 +113,6 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       `/api/competitions/:id/station-clock/${action}`,
       async (req, reply) => {
         const { id } = req.params;
-        const clockOffsetMin = clockOffsetOf(id);
-        if (clockOffsetMin === undefined) {
-          return reply.code(404).send({ error: 'competition_not_found' });
-        }
-
-        const lifecycles = app.bridgeLifecycles;
-        const station =
-          (lifecycles.find((lc) => lc.status().connected) ?? lifecycles[0])?.getStation() ?? null;
-        if (!station) return reply.code(503).send({ error: 'no_reader' });
-
-        const offsetMs = clockOffsetMin * 60_000;
-        // The station's wall clock minus the competition clock.
-        const off = (t: StationTime): number => t.offsetMs + zoneMs(t.time.getTime()) - offsetMs;
 
         // Whether the reader's direct mode was confirmed after the last
         // coupled session; the library throws ReaderModeUnknownError when not.
@@ -139,7 +129,21 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
           }
         };
 
+        // Competition clock and reader as they are when this one's turn comes.
         return oneAtATime(async () => {
+          const clockOffsetMin = clockOffsetOf(id);
+          if (clockOffsetMin === undefined) {
+            return reply.code(404).send({ error: 'competition_not_found' });
+          }
+          const readers = app.bridgeLifecycles.filter((lc) => lc.status().connected);
+          if (readers.length > 1) return reply.code(409).send({ error: 'several_readers' });
+          const station = readers[0]?.getStation() ?? null;
+          if (!station) return reply.code(503).send({ error: 'no_reader' });
+
+          const offsetMs = clockOffsetMin * 60_000;
+          // The station's wall clock minus the competition clock.
+          const off = (t: StationTime): number => t.offsetMs + zoneMs(t.time.getTime()) - offsetMs;
+
           let payload: EventPayload;
           try {
             let before: StationTime | null = null;
@@ -211,10 +215,20 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
           }
 
           const at = Date.now();
-          insertEvent(app.loolDb, app.loolNodeId, payload.event_type, at, payload, id, {
-            source: 'screen',
-            actor: req.loolActor,
-          });
+          try {
+            insertEvent(app.loolDb, app.loolNodeId, payload.event_type, at, payload, id, {
+              source: 'screen',
+              actor: req.loolActor,
+            });
+          } catch (err) {
+            // The station was read or written all the same: say what it was.
+            app.log.error({ err, competitionId: id, ...payload }, 'station clock not logged');
+            return reply.code(500).send({
+              error: 'log_failed',
+              entry: { ...payload, at_ms: at },
+              reader_mode_unknown: readerModeUnknown,
+            });
+          }
           app.log.info({ competitionId: id, ...payload }, `station clock ${action}`);
           return { ...payload, at_ms: at, reader_mode_unknown: readerModeUnknown };
         });
