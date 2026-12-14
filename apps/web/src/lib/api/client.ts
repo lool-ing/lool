@@ -1911,13 +1911,28 @@ export type StationClockEntry = {
     }
 );
 
+/** A new round: checks and sets before it are earlier. */
+export interface StationClockRound {
+  event_type: 'station_clock_round_started';
+  at_ms: number;
+}
+
 export function listStationClocks(competitionId: string): Promise<{
-  entries: StationClockEntry[];
+  /** Oldest first, rounds among them. */
+  entries: (StationClockEntry | StationClockRound)[];
   clock_offset_min: number;
   /** The codes on the competition's courses, each once, in order. */
   course_controls: number[];
 }> {
   return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock`);
+}
+
+/** Start a new round of setting the control clocks. */
+export function startStationClockRound(competitionId: string): Promise<StationClockRound> {
+  return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock/round`, {
+    method: 'POST',
+    body: {},
+  });
 }
 
 /** Read (check) or set the clock of the control lying on the reader; a set

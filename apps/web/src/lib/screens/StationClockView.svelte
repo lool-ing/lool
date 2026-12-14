@@ -10,6 +10,8 @@
   and set is an event on the edge (routes/stationClock.ts). A write the
   station never confirmed shows as unknown, never as set. The list starts
   with the controls on the courses, so the ones left are easy to see.
+  "Ny omgång" starts a new round: what came before shows as earlier, and a
+  set more than a day old as due, so this round's progress is plain.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -21,7 +23,9 @@
     listStationClocks,
     postStationClock,
     probeStationClock,
+    startStationClockRound,
     type StationClockEntry,
+    type StationClockRound,
   } from '#lib/api/client.ts';
   import { formatClockTime } from '@lool-ing/shared-types';
   import {
@@ -41,13 +45,15 @@
 
   let { competitionId }: Props = $props();
 
-  let entries = $state<StationClockEntry[]>([]);
+  let entries = $state<(StationClockEntry | StationClockRound)[]>([]);
   /** The competition clock's offset now; null until the list is loaded. */
   let clockOffsetMin = $state<number | null>(null);
   let courseCodes = $state<number[]>([]);
   let last = $state<StationClockEntry | null>(null);
   // Busy while the list loads too: a late list must not replace a new entry.
-  let busy = $state<'load' | 'check' | null>('load');
+  let busy = $state<'load' | 'check' | 'round' | null>('load');
+  /** Now, each minute: a set turns due as it ages. */
+  let now = $state(Date.now());
   let error = $state<string | null>(null);
   let readerMode = $state(false);
   /** Automatic mode asked to run, and its loop still running. */
@@ -59,8 +65,22 @@
   let audio: AudioContext | null = null;
 
   const rows = $derived(
-    clockRows(entries, clockOffsetMin ?? last?.clock_offset_min ?? 0, courseCodes)
+    clockRows(entries, clockOffsetMin ?? last?.clock_offset_min ?? 0, courseCodes, now)
   );
+  const roundAt = $derived(
+    entries.findLast((e) => e.event_type === 'station_clock_round_started')?.at_ms ?? null
+  );
+  /** 'i dag 16:17', 'i går 16:17', '2026-12-12 16:17' on the competition clock. */
+  function dayTime(ms: number): string {
+    const offsetMs = (clockOffsetMin ?? 0) * 60_000;
+    const day = (x: number): number => Math.floor((x + offsetMs) / 86_400_000);
+    const time = formatClockTime(ms, clockOffsetMin ?? 0).slice(0, 5);
+    const ago = day(now) - day(ms);
+    if (ago === 0) return t('clocks.today', { time });
+    if (ago === 1) return t('clocks.yesterday', { time });
+    const date = new Date(ms + offsetMs).toISOString().slice(0, 10);
+    return t('clocks.onDay', { date, time });
+  }
   const courseDone = $derived(codesDone(rows, courseCodes));
   /** 'Start 1', 'Kontroll 31'; a unit whose code was lost: 'Okänd enhet'. */
   const unitName = (code: number | null, mode: number | null | undefined): string =>
@@ -142,6 +162,19 @@
     busy = 'check';
     await send('check');
     busy = null;
+  }
+
+  async function newRound(): Promise<void> {
+    busy = 'round';
+    try {
+      entries = [...entries, await startStationClockRound(competitionId)];
+      now = Date.now();
+      last = ended = error = null;
+    } catch (err) {
+      error = userMessage(err);
+    } finally {
+      busy = null;
+    }
   }
 
   function beep(): void {
@@ -244,7 +277,9 @@
     };
     document.addEventListener('visibilitychange', hidden);
     void load();
+    const tick = setInterval(() => (now = Date.now()), 60_000);
     return () => {
+      clearInterval(tick);
       auto = false;
       document.removeEventListener('visibilitychange', hidden);
       void audio?.close();
@@ -283,6 +318,14 @@
       data-testid="clocks-check"
     >
       {busy === 'check' ? t('clocks.checking') : t('clocks.check')}
+    </Button>
+    <Button
+      variant="secondary"
+      onclick={() => void newRound()}
+      disabled={busy !== null || looping}
+      data-testid="clocks-round"
+    >
+      {t('clocks.newRound')}
     </Button>
   </section>
 
@@ -357,6 +400,9 @@
     {#if courseCodes.length > 0}
       <p data-testid="clocks-progress">
         {t('clocks.progress', { done: courseDone, total: courseCodes.length })}
+        {#if roundAt !== null}
+          <span class="muted">{t('clocks.roundSince', { when: dayTime(roundAt) })}</span>
+        {/if}
       </p>
     {/if}
     {#if rows.length === 0}
@@ -373,7 +419,7 @@
         </thead>
         <tbody>
           {#each rows as row (row.key)}
-            <tr data-testid="clocks-row" class:ok={row.state === 'agrees'}>
+            <tr data-testid="clocks-row" class:ok={row.state === 'agrees'} class:due={row.state === 'due'}>
               <td class="num">
                 {row.code !== null && roleOf(row.mode) === 'control'
                   ? row.code
@@ -383,11 +429,13 @@
                 {/if}
               </td>
               <td class="num">
-                {row.set ? formatClockTime(row.set.at_ms, row.set.clock_offset_min) : '—'}
+                {row.set ? dayTime(row.set.at_ms) : '—'}
               </td>
               <td class="num">{row.set ? offset(row.set.offset_before_ms) : '—'}</td>
               <td class="num">
-                {#if row.state === 'unknown' || row.state === 'todo'}
+                {#if row.state === 'earlier'}
+                  {t('clocks.state.earlier', { when: dayTime(row.at_ms) })}
+                {:else if row.state === 'unknown' || row.state === 'todo'}
                   {t(`clocks.state.${row.state}`)}
                 {:else}
                   {offset(row.offset_ms)}, {t(`clocks.state.${row.state}`)}
@@ -434,6 +482,10 @@
   .box.info {
     background: var(--bg-elev);
     border: 1px solid var(--border);
+  }
+  tr.due {
+    background: var(--mp-soft);
+    color: var(--mp-fg);
   }
   .box.ok,
   tr.ok {

@@ -5,7 +5,7 @@
 // the competition clock (ADR-0009).
 
 import { clockReading } from '@lool-ing/shared-types';
-import type { StationClockEntry } from '#lib/api/client.ts';
+import type { StationClockEntry, StationClockRound } from '#lib/api/client.ts';
 
 export type ClockState = 'agrees' | 'off' | 'unknown';
 type SetEntry = Extract<StationClockEntry, { event_type: 'station_clock_set' }>;
@@ -21,11 +21,17 @@ export interface ClockRow {
   set: SetEntry | null;
   /** The latest reading against the competition clock as it is now. */
   offset_ms: number | null;
-  /** 'todo': on a course, not read yet. */
-  state: ClockState | 'todo';
+  /** 'todo': on a course, not read yet; 'earlier': read or set only before
+   * the latest round; 'due': agrees, but set more than SET_DUE_MS ago. */
+  state: ClockState | 'todo' | 'earlier' | 'due';
   /** The latest entry's place in the log (-1: none). */
   order: number;
+  /** When the latest entry was recorded (0: none). */
+  at_ms: number;
 }
+
+/** A clock set longer ago than this is due to be set again: clocks drift. */
+export const SET_DUE_MS = 24 * 3_600_000;
 
 export type Role = 'control' | 'start' | 'finish' | 'clear' | 'check' | 'readout' | 'unit';
 
@@ -54,17 +60,25 @@ export function stateOf(e: StationClockEntry, offsetMs = e.offset_ms): ClockStat
 }
 
 /** Entries oldest first → one row per unit, by code, the courses' codes no
- * control was read with listed too. An entry with neither code nor serial
+ * control was read with listed too. A row whose latest entry comes before
+ * the latest round is 'earlier'; one set more than SET_DUE_MS before
+ * `nowMs` (when given) is 'due' rather than agreeing. An entry with neither code nor serial
  * number is a row of its own; one that names another unit laid on meanwhile
  * leaves that unit unknown too. Each reading is moved onto the competition
  * clock as it is now (`clockOffsetMin`), which may have changed since. */
 export function clockRows(
-  entries: StationClockEntry[],
+  entries: (StationClockEntry | StationClockRound)[],
   clockOffsetMin: number,
-  courseCodes: readonly number[] = []
+  courseCodes: readonly number[] = [],
+  nowMs?: number
 ): ClockRow[] {
   const rows = new Map<string, ClockRow>();
+  let round = -1;
   for (const [order, e] of entries.entries()) {
+    if (e.event_type === 'station_clock_round_started') {
+      round = order;
+      continue;
+    }
     const serial = e.serial_number ?? null;
     const key =
       serial !== null
@@ -86,6 +100,7 @@ export function clockRows(
       offset_ms: offset,
       state: stateOf(e, offset),
       order,
+      at_ms: e.at_ms,
     });
     const found = e.event_type === 'station_clock_set' ? e.found_serial_number : undefined;
     if (found !== undefined) {
@@ -102,7 +117,19 @@ export function clockRows(
         offset_ms: null,
         state: 'unknown',
         order,
+        at_ms: e.at_ms,
       });
+    }
+  }
+  for (const r of rows.values()) {
+    if (r.order < round) r.state = 'earlier';
+    else if (
+      r.state === 'agrees' &&
+      r.set &&
+      nowMs !== undefined &&
+      nowMs - r.set.at_ms > SET_DUE_MS
+    ) {
+      r.state = 'due';
     }
   }
   const controls = [...rows.values()].filter((r) => roleOf(r.mode) === 'control');
@@ -118,6 +145,7 @@ export function clockRows(
       offset_ms: null,
       state: 'todo',
       order: -1,
+      at_ms: 0,
     });
   }
   return [...rows.values()].sort(
