@@ -118,8 +118,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-types
       '@lool-ing/sportident':
-        specifier: ^0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0
@@ -228,8 +228,8 @@ importers:
   packages/shared-types:
     dependencies:
       '@lool-ing/sportident':
-        specifier: ^0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1133,8 +1133,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@lool-ing/sportident@0.2.0':
-    resolution: {integrity: sha512-SsP00pdJ6JhPIoATkEvU3q4QSagyVvyYu25J5MYZsrDm80vKfOiwz//OCwtyE2GLute7rvo8Vn3OpKSdhHlSZA==}
+  '@lool-ing/sportident@0.3.0':
+    resolution: {integrity: sha512-chPAL++54CL8B1X2xxJuVuMZBUdWcqak7KIl69vWBdIXCbsY4iGN/xL3p5RcC134Aqy/J2fb8K15zLTSJvePCg==}
     engines: {node: '>=26.0.0'}
     hasBin: true
 
@@ -3867,7 +3867,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lool-ing/sportident@0.2.0':
+  '@lool-ing/sportident@0.3.0':
     dependencies:
       serialport: 13.0.0
     transitivePeerDependencies:
