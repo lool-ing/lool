@@ -581,6 +581,27 @@ describe('station clock', () => {
     assert.equal(res.json().entries.at(-1).offset_ms, 9);
   });
 
+  test('a new round is recorded and listed in order; nothing is deleted', async () => {
+    await post('set');
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/competitions/${id}/station-clock/round`,
+    });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json().event_type, 'station_clock_round_started');
+    await post('check');
+    const list = await app.inject({ method: 'GET', url: `/api/competitions/${id}/station-clock` });
+    assert.deepEqual(
+      list.json().entries.map((e: { event_type: string }) => e.event_type),
+      ['station_clock_set', 'station_clock_round_started', 'station_clock_checked']
+    );
+    const none = await app.inject({
+      method: 'POST',
+      url: '/api/competitions/nope/station-clock/round',
+    });
+    assert.equal(none.statusCode, 404);
+  });
+
   test('GET for a competition that does not exist: 404', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/competitions/nope/station-clock' });
     assert.equal(res.statusCode, 404);
@@ -589,6 +610,7 @@ describe('station clock', () => {
   test('the projection and results read a log with these events', async () => {
     await post('check');
     await post('set');
+    await app.inject({ method: 'POST', url: `/api/competitions/${id}/station-clock/round` });
     assert.doesNotThrow(() => app.projectionStore.recomputeNow(id));
     const res = await app.inject({ method: 'GET', url: `/api/competitions/${id}/results` });
     assert.equal(res.statusCode, 200);
