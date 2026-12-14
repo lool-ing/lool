@@ -375,22 +375,30 @@ export type EventPayload =
       // clock_offset_min, good to ± uncertainty_ms. No projection effect.
       event_type: 'station_clock_checked';
       station_code: number;
+      // The unit (absent in events recorded before LooL read it): its serial
+      // number and its mode byte, raw (StationMode, low four bits the role).
+      serial_number?: number;
+      mode?: number;
       offset_ms: number;
       uncertainty_ms: number;
       clock_offset_min: number;
     }
   | {
-      // A control's clock set to the competition clock: read, write, read
-      // back. outcome 'unknown': the write may or may not have taken (no
-      // reply, or no read-back); offset_ms is then a later read, or null.
-      // offset_before_ms is null when the clock could not be read first, or
-      // another station answered the write.
+      // A control's clock set to the competition clock in one coupled
+      // session: read, write, read back. outcome 'unverified': the write was
+      // confirmed but not read back; 'unknown': not confirmed (offset_ms is
+      // then a read-back, or null), or another unit was laid on meanwhile.
+      // station_code and serial_number are null when the station gave no
+      // more; both are absent (and offset_before_ms may come from another
+      // session) in events recorded before LooL read the unit.
       event_type: 'station_clock_set';
-      station_code: number;
+      station_code: number | null;
+      serial_number?: number | null;
+      mode?: number | null;
       offset_before_ms: number | null;
       offset_ms: number | null;
       uncertainty_ms: number | null;
-      outcome: 'set' | 'unknown';
+      outcome: 'set' | 'unverified' | 'unknown';
       clock_offset_min: number;
     }
   | {

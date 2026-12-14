@@ -1,9 +1,10 @@
 // Authored for lool. Not ported from upstream.
 //
 // /api/competitions/:id/station-clock against a mock coupled station that
-// keeps its own wall clock. The competition clock is set an hour ahead of
-// this computer's zone, so a test only passes when the route converts
-// between the two (ADR-0009), whatever zone the tests run in.
+// keeps the competition clock's wall time (UTC + its offset, ADR-0009) and
+// answers the library's memory reads with its serial number and mode. The
+// competition clock is an hour ahead of this computer's zone, so a test
+// only passes when nothing reads the time as local.
 
 import { describe, test, beforeEach, afterEach, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ import { ensureNodeId } from '../db/node-id.ts';
 import { competitions, controls, courseControls, courses, events } from '../db/schema.ts';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { proto, arr2date, date2arr } from '@lool-ing/sportident';
+import { proto } from '@lool-ing/sportident';
 import type { SiMainStation, SiMessageWithoutMode } from '@lool-ing/sportident';
 
 const HOUR = 3_600_000;
@@ -23,52 +24,89 @@ const CODE = 31;
 /** Round trips are a few ms in the mock; real ones are far larger. */
 const NEAR = 250;
 
-/** A coupled control whose wall clock is this computer's local time plus
- * `skew`. `fail` makes it drop a command every time. */
+/** The 7 time bytes a station keeps for instant `ms` at UTC + `offsetMin`. */
+function toBytes(ms: number, offsetMin: number): number[] {
+  const d = new Date(ms + offsetMin * 60_000);
+  const h = d.getUTCHours();
+  const secs = (h % 12) * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
+  return [
+    d.getUTCFullYear() % 100,
+    d.getUTCMonth() + 1,
+    d.getUTCDate(),
+    (d.getUTCDay() << 1) + Math.floor(h / 12),
+    secs >> 8,
+    secs & 0xff,
+    Math.floor((d.getUTCMilliseconds() * 256) / 1000),
+  ];
+}
+const fromBytes = ([yy, mo, dd, day, hi, lo, sub]: number[], offsetMin: number): number =>
+  Date.UTC(2000 + yy!, mo! - 1, dd!, (day! & 1) * 12, 0, (hi! << 8) | lo!, (sub! * 1000) / 256) -
+  offsetMin * 60_000;
+
+interface Unit {
+  serial: number;
+  code: number;
+  mode: number;
+}
+
+/** The control on the reader, `unit`, whose clock is the competition clock
+ * (`offsetMin`) plus `skew`. `fail` makes it drop a command every time. */
 class MockControl {
-  skew = 0;
-  code = CODE;
+  unit: Unit = { serial: 1001, code: CODE, mode: 0x32 };
+  offsetMin = 0;
+  skew = -HOUR;
   sets = 0;
   fail = new Set<number>();
   /** Fail only SET_MS direct (the reader is left forwarding). */
   failDirect = false;
-  /** Fail SET_MS direct until a SET_TIME arrives: only the first session's. */
-  failDirectUntilSet = false;
-  /** Answer SET_TIME, then drop every read: a write confirmed, never read back. */
+  /** Answer SET_TIME, then drop every clock read: confirmed, never read back. */
   silentAfterSet = false;
   /** The clock was never set: month 0 until a SET_TIME. */
   unset = false;
-  /** After the first clock read another control answers (it was swapped). */
-  swapTo: number | null = null;
+  /** A memory read answered with 4 bytes: a reply the library cannot use. */
+  shortInfo = false;
+  /** After the next reply to `cmd`, `to` lies on the reader in its place. */
+  swap: { cmd: number; to: Unit } | null = null;
   sendMessage(message: SiMessageWithoutMode): Promise<number[][]> {
     const { command, parameters } = message;
     if (this.fail.has(command)) return Promise.reject(new Error('timed out (mock)'));
+    const { serial, code, mode } = this.unit;
+    let reply: number[] = [];
     if (command === proto.cmd.SET_MS) {
-      if ((this.failDirect || this.failDirectUntilSet) && parameters[0] === proto.P_MS_DIRECT) {
+      if (this.failDirect && parameters[0] === proto.P_MS_DIRECT) {
         return Promise.reject(new Error('timed out (mock)'));
       }
-      return Promise.resolve([[command, 3, 0, 10, parameters[0]!]]);
-    }
-    if (command === proto.cmd.SET_TIME) {
-      this.sets++;
-      this.skew = arr2date(parameters)!.getTime() - Date.now();
-      this.unset = this.failDirectUntilSet = false;
-      if (this.silentAfterSet) this.fail.add(proto.cmd.GET_TIME);
-    }
-    if (command === proto.cmd.GET_TIME || command === proto.cmd.SET_TIME) {
-      const time = date2arr(new Date(Date.now() + this.skew));
-      if (this.unset) time[1] = 0;
-      const reply = [command, 9, 0, this.code, ...time];
-      if (command === proto.cmd.GET_TIME && this.swapTo !== null) {
-        [this.code, this.swapTo] = [this.swapTo, null];
+      reply = [command, 3, 0, 10, parameters[0]!];
+    } else if (command === proto.cmd.GET_SYS_VAL) {
+      const memory = new Array<number>(0x80).fill(0);
+      memory.splice(
+        0,
+        4,
+        serial >>> 24,
+        (serial >> 16) & 0xff,
+        (serial >> 8) & 0xff,
+        serial & 0xff
+      );
+      memory[0x71] = mode;
+      const n = this.shortInfo ? 4 : parameters[1]!;
+      reply = [command, n + 3, code >> 8, code & 0xff, parameters[0]!, ...memory.slice(0, n)];
+    } else if (command === proto.cmd.SET_TIME || command === proto.cmd.GET_TIME) {
+      if (command === proto.cmd.SET_TIME) {
+        this.sets++;
+        this.skew = fromBytes(parameters, this.offsetMin) - Date.now();
+        this.unset = false;
+        if (this.silentAfterSet) this.fail.add(proto.cmd.GET_TIME);
       }
-      return Promise.resolve([reply]);
+      const time = toBytes(Date.now() + this.skew, this.offsetMin);
+      if (this.unset) time[1] = 0;
+      reply = [command, 9, code >> 8, code & 0xff, ...time];
     }
-    return Promise.resolve([[]]);
+    if (this.swap?.cmd === command) [this.unit, this.swap] = [this.swap.to, null];
+    return Promise.resolve([reply]);
   }
 }
 
-/** Run a test in another time zone; the library reads local time. */
+/** Run a test in another time zone. */
 function inZone(t: TestContext, tz: string): void {
   const was = process.env['TZ'];
   process.env['TZ'] = tz;
@@ -112,6 +150,7 @@ describe('station clock', () => {
       })
       .run();
     control = new MockControl();
+    control.offsetMin = localMin + 60;
     app.bridgeLifecycles = [lifecycle(control)] as unknown as typeof app.bridgeLifecycles;
   });
 
@@ -120,28 +159,36 @@ describe('station clock', () => {
     handle.db.$client.close();
   });
 
-  const post = (action: 'check' | 'set' | 'probe') =>
-    app.inject({ method: 'POST', url: `/api/competitions/${id}/station-clock/${action}` });
+  const post = (action: 'check' | 'set' | 'probe', payload: object = {}) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/competitions/${id}/station-clock/${action}`,
+      payload,
+    });
   const logged = () => handle.db.select().from(events).all();
   const near = (actual: number | null, expected: number) =>
     assert.ok(
       typeof actual === 'number' && Math.abs(actual - expected) < NEAR,
       `${actual} is not near ${expected}`
     );
-  const setCompetition = (date: string, clockOffsetMin: number) =>
+  const setCompetition = (date: string, clockOffsetMin: number) => {
+    control.offsetMin = clockOffsetMin;
     handle.db
       .update(competitions)
       .set({ date, clockOffsetMin })
       .where(eq(competitions.id, id))
       .run();
+  };
 
-  test('check: code and offset from the competition clock, recorded', async () => {
-    control.skew = HOUR + 2_000; // two seconds ahead of the competition clock
+  test('check: code, unit and offset from the competition clock, recorded', async () => {
+    control.skew = 2_000; // two seconds ahead of the competition clock
     const res = await post('check');
     assert.equal(res.statusCode, 200);
     const body = res.json();
     assert.equal(body.event_type, 'station_clock_checked');
     assert.equal(body.station_code, CODE);
+    assert.equal(body.serial_number, 1001);
+    assert.equal(body.mode, 0x32);
     near(body.offset_ms, 2_000);
     assert.equal(body.clock_offset_min, localMin + 60);
     assert.equal(body.reader_mode_unknown, false);
@@ -151,15 +198,16 @@ describe('station clock', () => {
     assert.equal(ev!.actor, 'local');
   });
 
-  test('set: writes the competition clock, before and after recorded', async () => {
+  test('set: one write of the competition clock, before and after recorded', async () => {
     const res = await post('set');
     assert.equal(res.statusCode, 200);
     const body = res.json();
     assert.equal(body.outcome, 'set');
+    assert.equal(body.serial_number, 1001);
     near(body.offset_before_ms, -HOUR);
     near(body.offset_ms, 0);
-    // The station now shows the competition clock, an hour ahead of local.
-    near(control.skew, HOUR);
+    near(control.skew, 0);
+    assert.equal(control.sets, 1);
     assert.equal(logged()[0]!.eventType, 'station_clock_set');
   });
 
@@ -169,17 +217,19 @@ describe('station clock', () => {
     assert.equal(res.statusCode, 200);
     const body = res.json();
     assert.equal(body.outcome, 'unknown');
+    assert.equal(body.station_code, CODE);
     near(body.offset_ms, -HOUR);
     const payload = logged()[0]!.payload as { outcome: string };
     assert.equal(payload.outcome, 'unknown');
   });
 
-  test('a write confirmed but not read back is unknown, with the offset before', async () => {
+  test('a write confirmed but not read back is unverified, with the offset before', async () => {
     control.silentAfterSet = true;
     const res = await post('set');
     assert.equal(res.statusCode, 200);
     const body = res.json();
-    assert.equal(body.outcome, 'unknown');
+    assert.equal(body.outcome, 'unverified');
+    assert.equal(body.station_code, CODE);
     assert.equal(body.offset_ms, null);
     near(body.offset_before_ms, -HOUR);
     assert.equal(logged().length, 1);
@@ -193,11 +243,41 @@ describe('station clock', () => {
     near(body.offset_ms, 0);
   });
 
-  test('another control answering the write gets the event, with no before', async () => {
-    control.swapTo = 32;
-    const body = (await post('set')).json();
-    assert.equal(body.station_code, 32);
-    assert.equal(body.offset_before_ms, null);
+  for (const code of [CODE, 32]) {
+    const other = { serial: 2002, code, mode: 0x32 };
+    test(`another unit (code ${code}) laid on before the write: 409, nothing written`, async () => {
+      control.swap = { cmd: proto.cmd.GET_TIME, to: other };
+      const res = await post('set');
+      assert.equal(res.statusCode, 409);
+      assert.equal(res.json().error, 'station_changed');
+      assert.equal(control.sets, 0);
+      assert.equal(logged().length, 0);
+    });
+
+    test(`another unit (code ${code}) laid on after the write: unknown, never set`, async () => {
+      control.swap = { cmd: proto.cmd.SET_TIME, to: other };
+      const res = await post('set');
+      assert.equal(res.statusCode, 200);
+      const body = res.json();
+      assert.equal(body.outcome, 'unknown');
+      assert.equal(body.serial_number, 1001);
+      assert.equal(body.station_code, null);
+      assert.equal(logged().length, 1);
+    });
+  }
+
+  test('expect_serial: another unit on the reader gets no write', async () => {
+    const res = await post('set', { expect_serial: 2002 });
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.json().error, 'station_changed');
+    assert.equal(control.sets, 0);
+    assert.equal((await post('set', { expect_serial: 1001 })).json().outcome, 'set');
+  });
+
+  test('expect_serial that is no serial number: 400', async () => {
+    const res = await post('set', { expect_serial: 'x' });
+    assert.equal(res.statusCode, 400);
+    assert.equal(control.sets, 0);
   });
 
   test('two sets at once: the second reads what the first wrote', async () => {
@@ -206,41 +286,53 @@ describe('station clock', () => {
     near(b.json().offset_before_ms, 0);
   });
 
-  test('the reader warning follows the last session, not an earlier one', async () => {
-    control.failDirectUntilSet = true;
-    const body = (await post('set')).json();
-    assert.equal(body.outcome, 'set');
-    assert.equal(body.reader_mode_unknown, false);
+  test('the reader warning is per request', async () => {
+    control.failDirect = true;
+    assert.equal((await post('check')).json().reader_mode_unknown, true);
+    control.failDirect = false;
+    assert.equal((await post('set')).json().reader_mode_unknown, false);
   });
 
-  test('a competition clock time that does not exist locally: 409, nothing written', async (t) => {
+  test("a time this computer's zone skips is no obstacle: the station keeps UTC + offset", async (t) => {
     inZone(t, 'Europe/Stockholm');
     // 00:30Z on the spring DST day: 01:30 here, 02:30 on a +120 competition
     // clock, a time Stockholm skips.
     t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 2, 29, 0, 30) });
     setCompetition('2026-03-29', 120);
-    const res = await post('set');
-    assert.equal(res.statusCode, 409);
-    assert.equal(res.json().error, 'dst_gap');
-    assert.equal(control.sets, 0);
-    assert.equal(logged().length, 0);
+    const body = (await post('set')).json();
+    assert.equal(body.outcome, 'set');
+    near(body.offset_ms, 0);
+    near(control.skew, 0);
   });
 
   test('a reading in the repeated autumn hour lands on the competition clock', async (t) => {
     inZone(t, 'Europe/Stockholm');
-    // 00:59Z: 02:59 here, 01:59 on a +60 competition clock. The control
-    // shows 02:01 (the second 02:01 of the night): two minutes ahead.
+    // 00:59Z: 02:59 here (the second time tonight), 01:59 on a +60
+    // competition clock. The control is two minutes ahead.
     t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 9, 25, 0, 59) });
     setCompetition('2026-10-25', 60);
     control.skew = 2 * 60_000;
     near((await post('check')).json().offset_ms, 2 * 60_000);
   });
 
-  test('asleep: 503, nothing recorded', async () => {
-    control.fail.add(proto.cmd.GET_TIME);
-    const res = await post('check');
-    assert.equal(res.statusCode, 503);
-    assert.equal(res.json().error, 'station_asleep');
+  test('asleep: 503, nothing written or recorded', async () => {
+    control.fail.add(proto.cmd.GET_SYS_VAL);
+    for (const action of ['check', 'set'] as const) {
+      const res = await post(action);
+      assert.equal(res.statusCode, 503);
+      assert.equal(res.json().error, 'station_asleep');
+    }
+    assert.equal(control.sets, 0);
+    assert.equal(logged().length, 0);
+  });
+
+  test('a set that fails before the write: not_written, nothing recorded', async () => {
+    control.shortInfo = true;
+    const res = await post('set');
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.json().error, 'not_written');
+    assert.equal((await post('check')).json().error, 'clock_failed');
+    assert.equal(control.sets, 0);
     assert.equal(logged().length, 0);
   });
 
@@ -292,7 +384,7 @@ describe('station clock', () => {
   });
 
   test('a set the log cannot store: log_failed, with what the clock was set to', async () => {
-    control.skew = HOUR + 5_000;
+    control.skew = 5_000;
     handle.db.$client.exec(
       `CREATE TRIGGER no_log BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END`
     );
@@ -329,10 +421,11 @@ describe('station clock', () => {
     assert.deepEqual(res.json().course_controls, [31, 33, 45]);
   });
 
-  test('probe: which control lies on the reader, recorded nowhere', async () => {
+  test('probe: which unit lies on the reader, recorded nowhere', async () => {
     const res = await post('probe');
     assert.equal(res.statusCode, 200);
     assert.equal(res.json().station_code, CODE);
+    assert.equal(res.json().serial_number, 1001);
     near(res.json().offset_ms, -HOUR);
     assert.equal(logged().length, 0);
   });
