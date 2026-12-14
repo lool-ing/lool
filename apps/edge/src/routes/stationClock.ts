@@ -27,7 +27,8 @@
 // the control is not clear), 503 station_asleep (wake the control with a
 // card), 409 station_changed (another unit than the one read or expected),
 // 500 not_written; for a check, 500 clock_failed. 500 log_failed: the clock
-// was read or set but the event not stored; `entry` says what it was.
+// was read or set but the event not stored; `entry` says what it was. An
+// answer's clock_offset_min_now is the competition clock after the operation.
 // reader_mode_unknown: the reader may still forward to the control; card
 // reads need a reconnect.
 
@@ -182,14 +183,22 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                   outcome: 'set',
                 };
               } catch (err) {
-                // Only these come after SET_TIME may have gone out; the unit
-                // is known no further than the error says.
-                const unknown = { serial_number: null, mode: null, offset_before_ms: null };
+                // Only these come after SET_TIME may have gone out. The unit
+                // is the one the session read first (expectSerial's, if given).
+                type Unit = {
+                  stationCode?: number | undefined;
+                  serialNumber?: number | undefined;
+                  mode?: number | undefined;
+                };
+                const unit = (e: Unit) => ({
+                  station_code: e.stationCode ?? null,
+                  serial_number: e.serialNumber ?? expectSerial ?? null,
+                  mode: e.mode ?? null,
+                });
                 if (err instanceof ClockReadBackError) {
                   payload = {
                     ...common,
-                    ...unknown,
-                    station_code: err.before?.stationCode ?? null,
+                    ...unit(err),
                     offset_before_ms: err.before?.offsetMs ?? null,
                     offset_ms: null,
                     uncertainty_ms: null,
@@ -198,18 +207,19 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
                 } else if (err instanceof ClockWriteUnknownError) {
                   payload = {
                     ...common,
-                    ...unknown,
-                    station_code: err.readBack?.stationCode ?? null,
+                    ...unit(err),
+                    offset_before_ms: null,
                     offset_ms: err.readBack?.offsetMs ?? null,
                     uncertainty_ms: err.readBack?.uncertaintyMs ?? null,
                     outcome: 'unknown',
                   };
                 } else if (err instanceof StationChangedError && err.wrote) {
+                  // Either unit may have taken the time: both are unknown now.
                   payload = {
                     ...common,
-                    ...unknown,
-                    station_code: null,
-                    serial_number: err.serialNumber,
+                    ...unit({ stationCode: err.stationCode, serialNumber: err.serialNumber }),
+                    found_serial_number: err.found,
+                    offset_before_ms: null,
                     offset_ms: null,
                     uncertainty_ms: null,
                     outcome: 'unknown',
@@ -251,7 +261,13 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
             });
           }
           app.log.info({ competitionId: id, ...payload }, `station clock ${action}`);
-          return { ...payload, at_ms: at, reader_mode_unknown: readerModeUnknown };
+          return {
+            ...payload,
+            at_ms: at,
+            reader_mode_unknown: readerModeUnknown,
+            // The competition clock may have moved while the station was set.
+            clock_offset_min_now: clockOffsetOf(id) ?? clockOffsetMin,
+          };
         });
       }
     );
