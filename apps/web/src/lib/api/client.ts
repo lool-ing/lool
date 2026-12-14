@@ -1888,7 +1888,12 @@ export function postCheckunitSnapshot(
 /** A check or set of a control's clock. Offsets are the station minus the
  * competition clock at `clock_offset_min`; `at_ms` is when it was recorded. */
 export type StationClockEntry = {
-  station_code: number;
+  /** Null when a set lost track of the unit (outcome 'unknown'). */
+  station_code: number | null;
+  /** The unit: absent in entries recorded before LooL read it, null when
+   * the station gave no more. `mode` is the raw mode byte. */
+  serial_number?: number | null;
+  mode?: number | null;
   offset_ms: number | null;
   uncertainty_ms: number | null;
   clock_offset_min: number;
@@ -1898,7 +1903,8 @@ export type StationClockEntry = {
   | {
       event_type: 'station_clock_set';
       offset_before_ms: number | null;
-      outcome: 'set' | 'unknown';
+      /** 'unverified': confirmed, not read back; 'unknown': not confirmed. */
+      outcome: 'set' | 'unverified' | 'unknown';
     }
 );
 
@@ -1911,21 +1917,25 @@ export function listStationClocks(competitionId: string): Promise<{
   return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock`);
 }
 
-/** Read (check) or set the clock of the control lying on the reader.
- * `reader_mode_unknown`: the reader may still forward to the control. */
+/** Read (check) or set the clock of the control lying on the reader; a set
+ * with `expectSerial` writes only to that unit. `reader_mode_unknown`: the
+ * reader may still forward to the control. */
 export function postStationClock(
   competitionId: string,
-  action: 'check' | 'set'
+  action: 'check' | 'set',
+  expectSerial?: number
 ): Promise<StationClockEntry & { reader_mode_unknown: boolean }> {
   return apiFetch(
     `/api/competitions/${encodeURIComponent(competitionId)}/station-clock/${action}`,
-    { method: 'POST', body: {} }
+    { method: 'POST', body: expectSerial === undefined ? {} : { expect_serial: expectSerial } }
   );
 }
 
-/** Which control lies on the reader and its offset; recorded nowhere. */
+/** Which unit lies on the reader and its offset; recorded nowhere. */
 export function probeStationClock(competitionId: string): Promise<{
   station_code: number;
+  serial_number: number;
+  mode: number;
   offset_ms: number;
   uncertainty_ms: number;
   reader_mode_unknown: boolean;
