@@ -9,10 +9,11 @@ import { test, expect, type APIRequestContext, type Page } from './helpers/test.
 import { seedCompetition, BASE } from './helpers/seed.ts';
 import { pinActive } from './helpers/settings.ts';
 
-// The failed helper code and the missing Eventor key these tests provoke.
+// One test opens the wizard, whose active-competition sync fails
+// unhandled (#18).
 test.use({
   expectedErrors:
-    /^POST \S+\/event-codes → 500$|^GET \S+\/api\/eventor\/events\S* → (400|503)$|^POST \S+\/eventor\/push-results → 400$/,
+    /^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
 });
 
 test('Inställningar in the sidebar opens the settings page, marked active', async ({ page }) => {

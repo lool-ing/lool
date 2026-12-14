@@ -75,10 +75,13 @@ import {
 } from './helpers/search-options.ts';
 import { smallTargets, smallText } from './helpers/floors.ts';
 
-// Each state is reached by mocking failed requests (the prepare helpers);
-// the screens' own specs check their console and network, so here only
-// uncaught errors and unexpected console lines fail.
-test.use({ expectedErrors: / → [45]\d\d$|failed: net::ERR_FAILED$|^console\.error: .*ApiError: / });
+// The walk-up's network error is an aborted request and its taken card has
+// no holder to fetch; the wizard refuses a bad file, and its states hit the
+// unhandled active-competition sync (#18).
+test.use({
+  expectedErrors:
+    /failed: net::ERR_FAILED$|^GET \S+\/api\/competitions\/[^/]+\/competitors\/[^/]+ → 404$|^POST \S+\/api\/competitions\/from-wizard → 422$|^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
+});
 
 test.describe.configure({ mode: 'serial' });
 

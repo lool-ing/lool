@@ -16,8 +16,8 @@ import {
 } from './helpers/edit-runner.ts';
 
 // The server refuses a card change that takes a result away until it is
-// confirmed; the punches fetch fails on purpose.
-test.use({ expectedErrors: /^PATCH \S+\/profile → 409$|^GET \S+\/corrections → 500$/ });
+// confirmed.
+test.use({ expectedErrors: /^PATCH \S+\/profile → 409$/ });
 
 test('a mispunched read shows 35 as saknas and the splits', async ({ page, request }) => {
   const { id } = await seedAnnaMispunch(request, null);

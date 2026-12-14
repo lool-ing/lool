@@ -9,9 +9,6 @@ import { test, expect, type APIRequestContext } from './helpers/test.ts';
 import { BASE } from './helpers/seed.ts';
 import { dayOffset } from './helpers/home.ts';
 
-// The failed list load this spec provokes.
-test.use({ expectedErrors: /^GET \S+\/api\/competitions → 503$/ });
-
 async function create(
   request: APIRequestContext,
   name: string,

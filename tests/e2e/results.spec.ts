@@ -20,9 +20,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 
-// The failed results load this spec provokes.
-test.use({ expectedErrors: /^GET \S+\/results → 500$|^GET \S+\/api\/competitions\/[^/]+ → 500$/ });
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COURSEDATA_FIXTURE = path.resolve(
   __dirname,

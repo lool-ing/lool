@@ -15,13 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { useDrawnStarts } from './helpers/seed.ts';
 
-// The server refuses a pursuit for an unconfirmed class kind; the failed
-// saves, the refused max time, a bad results file and a failed draw load
-// are provoked.
-test.use({
-  expectedErrors:
-    /^(GET|POST) \S+\/lottning\/[^/]+ → (409|500)$|^PATCH \S+\/classes\/[^/]+ → (409|500)$|^POST \S+\/import\/previous-results → 400$|^console\.error: (save failed: )?ApiError: (boom|max_time_locked|parse_failed)\b/,
-});
+// The server refuses a pursuit for an unconfirmed class kind.
+test.use({ expectedErrors: /^POST \S+\/lottning\/[^/]+ → 409$/ });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.resolve(__dirname, '../../apps/edge/test/fixtures');

@@ -12,9 +12,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { addStartChoiceConflicts, seedNoStartTimes } from './helpers/prerace.ts';
 
-// The refused free start this spec provokes.
-test.use({ expectedErrors: /^PATCH \S+\/classes\/[^/]+ → 409$/ });
-
 test.describe.configure({ mode: 'serial' });
 
 test('the pre-race check lists problems, a fix clears them, and the card register searches', async ({

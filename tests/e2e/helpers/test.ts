@@ -3,11 +3,13 @@
 //
 // The suite's `test`: specs import from here, not from '@playwright/test'.
 // A test fails on a console.error, an uncaught page error, or a request to
-// the app's own origin that fails or answers 4xx/5xx, in any page of its
-// browser context (popups too). A test that provokes an error on purpose
-// names it, and only it, in one RegExp (`|` between alternatives; an
-// array would read as Playwright's [value, options] pair):
-// `test.use({ expectedErrors: /^GET \S+\/api\/competitions → 503$/ })`.
+// the app's own origin that fails or that the app answers with 4xx/5xx, in
+// any page of its browser context (popups too). An answer the test mocks
+// itself (route.fulfill) is the test's intent and does not count. A spec
+// that provokes a real error on purpose names it, and only it, in one
+// RegExp (`|` between alternatives; an array would read as Playwright's
+// [value, options] pair):
+// `test.use({ expectedErrors: /^POST \S+\/api\/competitors → 409$/ })`.
 
 import { test as base, expect } from '@playwright/test';
 
@@ -15,9 +17,11 @@ export * from '@playwright/test';
 
 /** Noise any test may make; each entry says why it is not a fault. */
 const NOISE: RegExp[] = [
-  // The browser's echo of a failed request: the network check below judges
-  // those, for the app's own origin only.
+  // Echoes of a failed request, which the network check below judges on its
+  // own: the browser's line, and the line a screen logs for an API error it
+  // handles (userMessage() and the like).
   /^console\.error: Failed to load resource/,
+  /^console\.error: .*\bApiError: /,
   // A request cut off by a navigation, a reload or an AbortController.
   /failed: net::ERR_ABORTED$/,
   // Optional things a screen asks for and does without: the mascot image
@@ -25,11 +29,6 @@ const NOISE: RegExp[] = [
   /^GET \S+\/api\/maskot → 404$/,
   /^HEAD \S+\/prize\/\w+\.mp3 → 404$/,
   /^GET \S+\/liveresultat\/event → 404$/,
-  // shortcut: opening the wizard (/competition/_new) makes the layout post
-  // `_new` as the active competition, and its 404 goes unhandled (issue
-  // #18); remove these two when that is fixed.
-  /^POST \S+\/api\/sessions\/active-competition → 404$/,
-  /^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
 ];
 
 export const test = base.extend<{ expectedErrors: RegExp | undefined; failOnErrors: void }>({
@@ -49,11 +48,18 @@ export const test = base.extend<{ expectedErrors: RegExp | undefined; failOnErro
       context.on('requestfailed', (r) => {
         if (own(r.url())) note(`${r.method()} ${r.url()} failed: ${r.failure()?.errorText}`);
       });
+      const answers: Promise<void>[] = [];
       context.on('response', (r) => {
-        if (own(r.url()) && r.status() >= 400)
-          note(`${r.request().method()} ${r.url()} → ${r.status()}`);
+        if (!own(r.url()) || r.status() < 400) return;
+        answers.push(
+          r.serverAddr().then((addr) => {
+            // No server address: the test's own route.fulfill answered.
+            if (addr) note(`${r.request().method()} ${r.url()} → ${r.status()}`);
+          })
+        );
       });
       await use();
+      await Promise.all(answers);
       expect(errors, 'console errors, page errors and failed requests').toEqual([]);
     },
     { auto: true },
