@@ -42,6 +42,17 @@ export default defineConfig({
     baseURL: `http://localhost:${TEST_WEB_PORT}`,
     trace: 'on-first-retry',
   },
+  // Widths per area: VERIFICATION.md. desktop stays first: global-setup
+  // reads its baseURL.
+  projects: [
+    { name: 'desktop', use: { viewport: { width: 1280, height: 720 } } },
+    // Flows a helper uses on a phone; tag a test `@phone` to run it here too.
+    {
+      name: 'phone',
+      grep: /@phone/,
+      use: { viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true },
+    },
+  ],
   webServer: [
     {
       // Bypass the `pnpm run dev` script wrapper here on purpose: pnpm 10
