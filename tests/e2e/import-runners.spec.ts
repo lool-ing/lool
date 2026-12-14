@@ -5,10 +5,17 @@
 // still works from the same sheet, and relinking an event only changes the
 // competition once the import succeeded. Eventor is always mocked.
 import { readFileSync } from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { BASE } from './helpers/seed.ts';
 import { ENTRYLIST_FIXTURE, COURSE_FIXTURE } from './helpers/wizard.ts';
 import { createEmptyCompetition, mockEventorEvents, EVENT } from './helpers/import.ts';
+
+// Classes the competition lacks (the server's 422), and the failed Eventor
+// imports and link saves these tests provoke.
+test.use({
+  expectedErrors:
+    /^POST \S+\/import → 422$|^POST \S+\/eventor-import → 50[03]$|^PATCH \S+\/api\/competitions\/[^/]+ → 500$/,
+});
 
 test('an entry list upload ends with Klar and the list shows the names', async ({
   page,

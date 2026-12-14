@@ -6,7 +6,7 @@
 // Synthetic data only: the IOF sample EntryList (Anna Andersson H21
 // 7524126, Cia Carlsson D21 1083339) plus a generated course.
 
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect, type APIRequestContext } from './test.ts';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

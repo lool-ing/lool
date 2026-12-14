@@ -40,11 +40,18 @@
 // - walk-up is overlay on readout URL
 // - consent toast surfaces on first card_read
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { mockAlternatives } from './helpers/walkup.ts';
+
+// The server refuses a card in use; the other conflicts and the failed
+// holder fetch are provoked.
+test.use({
+  expectedErrors:
+    /^POST \S+\/api\/competitors → 409$|^GET \S+\/api\/competitions\/[^/]+\/competitors\/[^/]+ → 500$/,
+});
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COURSEDATA_FIXTURE = path.resolve(

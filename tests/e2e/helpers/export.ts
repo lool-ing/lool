@@ -5,7 +5,7 @@
 // summary, the Ej start section with a count and a result message, and
 // the next step after a download. prepareExportError then swaps the preview
 // for a failing one to show the error boxes.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 export async function prepareExport(page: Page): Promise<void> {
   await expect(page.getByTestId('export-valid')).toBeVisible({ timeout: 10_000 });

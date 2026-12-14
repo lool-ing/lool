@@ -5,7 +5,7 @@
 // time, and the floor/a11y states of the list, the edit dialog and the add
 // sheet. Its own competition: the states edit and withdraw. Every changed
 // element is asserted visible at the end of its state.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { BASE, seedCompetition } from './seed.ts';
 
 export type RunnersSeed = { id: string; h21: string; d21: string };

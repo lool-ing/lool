@@ -4,7 +4,7 @@
 // Floor states for texts that no other state renders: the open option lists
 // of the runner and club searches (add sheet) and the medium punch grid of a
 // long course. Each asserts the element it covers is visible.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { openRunners, seedRunners } from './runners.ts';
 import { longCourseCodes } from './long-course.ts';
 import { seedCompetition, simulateRead } from './seed.ts';

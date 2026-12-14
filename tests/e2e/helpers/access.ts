@@ -3,7 +3,7 @@
 //
 // Prepared states for the helper login (/access). The shared e2e DB holds
 // thousands of competitions, so the list is always mocked.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 export const ACCESS_COMPS = [
   { id: 'c-1', name: 'Designlabb natt-OL' },

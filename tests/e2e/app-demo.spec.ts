@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './helpers/test.ts';
 
 const DOCS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs');
 const APP = path.join(DOCS, 'app');
@@ -35,9 +35,8 @@ const expand = (r: Recording, v: unknown): unknown => {
 const recording = (): Recording =>
   JSON.parse(readFileSync(path.join(APP, 'recording.json'), 'utf-8')) as Recording;
 
-/** The demo at `at` (under /app/), served as Pages serves docs/; console
- * errors land in the returned list. */
-async function open(page: Page, at: string): Promise<string[]> {
+/** The demo at `at` (under /app/), served as Pages serves docs/. */
+async function open(page: Page, at: string): Promise<void> {
   await page.context().route(`${SITE}/**`, (route) => {
     const p = decodeURIComponent(new URL(route.request().url()).pathname);
     const file = path.join(DOCS, p.endsWith('/') ? `${p}index.html` : p);
@@ -45,16 +44,10 @@ async function open(page: Page, at: string): Promise<string[]> {
       ? route.fulfill({ path: file })
       : route.fulfill({ status: 404, path: path.join(DOCS, '404.html') });
   });
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
   // ?to= as docs/404.html sends it; the reload test goes through the 404.
   await page.goto(`${SITE}/app/?to=${encodeURIComponent(`/${at}`)}`);
   await expect(page.getByTestId('demo-count')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('demo-play').click();
-  return errors;
 }
 
 const misses = (page: Page): Promise<string[]> =>
@@ -73,7 +66,7 @@ test('the readout shows every card of the day as it comes', async ({ page }) => 
       .find((e) => e.type === 'card_read')!;
     return read.payload.card_number;
   });
-  const errors = await open(page, `competition/${rec.competition_id}/readout`);
+  await open(page, `competition/${rec.competition_id}/readout`);
   for (const [i, card] of cards.entries()) {
     await page.getByTestId('demo-next').click();
     await expect(page.getByTestId('demo-count')).toHaveText(`Bricka ${i + 1} av ${cards.length}`);
@@ -83,13 +76,12 @@ test('the readout shows every card of the day as it comes', async ({ page }) => 
   // The server was recorded outside dev mode: no simulate button.
   await expect(page.getByTestId('simulate-btn')).toHaveCount(0);
   expect(await misses(page)).toEqual([]);
-  expect(errors).toEqual([]);
 });
 
 test('every screen loads only what was recorded, mid-day', async ({ page }) => {
   test.setTimeout(120_000);
   const rec = recording();
-  const errors = await open(page, `competition/${rec.competition_id}/info`);
+  await open(page, `competition/${rec.competition_id}/info`);
   for (let i = 0; i < 60; i++) await page.getByTestId('demo-next').click();
   await expect(page.getByTestId('demo-count')).toHaveText(/^Bricka 60 av/);
   const items = page.locator('.nav-item:not([disabled])');
@@ -107,14 +99,13 @@ test('every screen loads only what was recorded, mid-day', async ({ page }) => {
   await page.getByRole('button', { name: 'D21', exact: true }).click();
   await expect(page.getByText('Välj en eller flera klasser.')).toHaveCount(0);
   expect(await misses(page)).toEqual([]);
-  expect(errors).toEqual([]);
 });
 
 test("a visitor's first clicks: into the competition, a runner, the card register", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  const errors = await open(page, '');
+  await open(page, '');
   for (let i = 0; i < 60; i++) await page.getByTestId('demo-next').click();
   await page.locator('main').getByText('Demotävlingen').first().click();
   await expect(page).toHaveURL(/\/app\/competition\/[^/]+\/readout$/);
@@ -133,12 +124,11 @@ test("a visitor's first clicks: into the competition, a runner, the card registe
   await page.getByRole('tab', { name: 'Brickregister' }).click();
   await page.waitForLoadState('networkidle');
   expect(await misses(page)).toEqual([]);
-  expect(errors).toEqual([]);
 });
 
 test('a write is refused in plain words', async ({ page }) => {
   const rec = recording();
-  const errors = await open(page, `competition/${rec.competition_id}/readout`);
+  await open(page, `competition/${rec.competition_id}/readout`);
   await page.getByTestId('demo-next').click();
   await expect(page.getByTestId('card-number')).toBeVisible();
   for (const tab of await page.locator('[data-testid^="tpl-tab-"]').all()) await tab.click();
@@ -154,7 +144,6 @@ test('a write is refused in plain words', async ({ page }) => {
   await page.getByText('Visa orsak').click();
   await expect(page.getByText('Demon sparar inget och skriver inte ut.')).toBeVisible();
   expect(await misses(page)).toEqual([]);
-  expect(errors).toEqual([]);
 });
 
 test('a reload of a screen comes back to it', async ({ page }) => {

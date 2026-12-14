@@ -5,7 +5,7 @@
 // on screen: queue badge, queue list with a chip, known-card banner,
 // dedupe toast and manual-entry error. The walk-up modal stays open for
 // the current card (it is another track's screen).
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { simulateRead } from './seed.ts';
 
 /** Wait for the modal to show `card`, skipping the "who is entered" step on the way. */

@@ -24,10 +24,17 @@
 //        the server's atomic transaction rolled back; no orphan
 //        competition row persists.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openWizard, ENTRYLIST_FIXTURE } from './helpers/wizard.ts';
+
+// The server refuses a corrupt course file, or an entry list in its place;
+// the Eventor lookup without a key is provoked.
+test.use({
+  expectedErrors:
+    /^POST \S+\/api\/competitions\/from-wizard → (400|422)$|^GET \S+\/api\/eventor\/events\/\d+ → 400$/,
+});
 
 // These tests share the bridge's SQLite DB; the rollback test
 // asserts on competitions table row count, which would race with

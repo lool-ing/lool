@@ -4,7 +4,7 @@
 // Design lab: every screen it passes keeps ADR-0011 rule 7:
 // no text under 14 px, no target under 44 px — at laptop and tablet
 // width. Each screen task appends its entry.
-import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from './helpers/test.ts';
 import { seedCompetition } from './helpers/seed.ts';
 import { prepareRegistration } from './helpers/registration.ts';
 import { prepareExport, prepareExportError } from './helpers/export.ts';
@@ -75,6 +75,11 @@ import {
   prepareRunnerSearchOptions,
 } from './helpers/search-options.ts';
 import { smallTargets, smallText } from './helpers/floors.ts';
+
+// Each state is reached by mocking failed requests (the prepare helpers);
+// the screens' own specs check their console and network, so here only
+// uncaught errors and unexpected console lines fail.
+test.use({ expectedErrors: / → [45]\d\d$|failed: net::ERR_FAILED$|^console\.error: .*ApiError: / });
 
 test.describe.configure({ mode: 'serial' });
 

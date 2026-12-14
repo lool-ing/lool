@@ -3,7 +3,7 @@
 //
 // Prepared states for the new-competition wizard: step 1 with its hints,
 // step 2 with a chosen course file, and the import error banner.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 

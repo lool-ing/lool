@@ -5,7 +5,7 @@
 // the text floor from a phone to 1920×1080 with every label on screen,
 // whole fika segments, and settings that live in the link so a reload
 // keeps them. Synthetic data: the IOF sample entry list, D21 as fika.
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from './helpers/test.ts';
 import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { smallText, smallTargets } from './helpers/floors.ts';
 

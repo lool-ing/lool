@@ -4,7 +4,7 @@
 // Prepared state for the import sheet: an event list from a mocked
 // Eventor search, a date error, and a finished upload with the "Klar"
 // button. Eventor is always mocked: unmocked it calls the real service.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { BASE } from './seed.ts';
 import { ENTRYLIST_FIXTURE } from './wizard.ts';
 import { longCourseXml } from './long-course.ts';

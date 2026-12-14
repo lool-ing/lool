@@ -5,9 +5,15 @@
 // explicit Spara, because it locks at the first start (SOFT TR 4.21.2).
 // Quick edits are queued per card / row, so none is lost.
 
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from './helpers/test.ts';
 import { BASE } from './helpers/seed.ts';
 import { openInfo } from './helpers/info.ts';
+
+// The failed saves and the failed void these tests provoke.
+test.use({
+  expectedErrors:
+    /^(PATCH|PUT|POST) \S+ → 500$|^console\.error: (save|void) failed: ApiError: boom\b/,
+});
 
 async function competition(request: APIRequestContext, id: string) {
   const res = await request.get(`${BASE}/api/competitions/${id}`);

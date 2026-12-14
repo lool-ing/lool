@@ -3,7 +3,7 @@
 //
 // Puts /eventor-publish into the states its changed parts show in. The
 // push endpoints are always mocked: unmocked they call the real Eventor.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 /** Results pushed, start list refused (502), then results without a key. */
 export async function prepareEventor(page: Page): Promise<void> {

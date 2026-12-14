@@ -5,7 +5,7 @@
 // the row), errors sit under their field, search and class are in the URL.
 // Synthetic data only (seed.ts plus a hire-card runner).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { addRunners, openRunners, seedRunners } from './helpers/runners.ts';
 
 test('saving an edit closes the dialog, shows a toast, scrolls to and highlights the row', async ({

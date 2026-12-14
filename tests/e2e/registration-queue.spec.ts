@@ -27,11 +27,14 @@
 // Test isolation: serial mode (mirrors walkup.spec.ts pattern — the
 // bridge's tmp SQLite DB is shared across all e2e files).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { seedCompetition } from './helpers/seed.ts';
+
+// The failed class load this spec provokes.
+test.use({ expectedErrors: /^GET \S+\/api\/competitions\/[^/]+ → 503$/ });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COURSEDATA_FIXTURE = path.resolve(

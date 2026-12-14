@@ -3,7 +3,7 @@
 //
 // Prepared states for the Tävlingar screen: cards with every status pill
 // and an Eventor chip, and the load error with its retry button.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { BASE } from './seed.ts';
 
 export function dayOffset(days: number): string {

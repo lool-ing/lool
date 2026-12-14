@@ -4,7 +4,7 @@
 // The missing-starts panel on the results page, with synthetic runners
 // (the seeded entry list has no read without a start). Mocks go in before
 // the page loads.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 const PATTERN = '**/api/competitions/*/missing-starts';
 const APPLY = '**/api/competitions/*/missing-starts/apply';

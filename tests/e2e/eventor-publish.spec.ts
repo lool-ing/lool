@@ -4,8 +4,13 @@
 // The Eventor publish page: it remembers the last publish across a reload,
 // and an error is marked with an icon and a word, not colour alone.
 // Push endpoints are mocked: unmocked they call the real Eventor.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { seedCompetition } from './helpers/seed.ts';
+
+// The failed publish this spec provokes.
+test.use({
+  expectedErrors: /^POST \S+\/eventor\/push-\w+ → 502$|^console\.error: ApiError: upstream\b/,
+});
 
 test('last published survives a reload', async ({ page, request }) => {
   const { competitionId: id } = await seedCompetition(request, { controls: 3 });

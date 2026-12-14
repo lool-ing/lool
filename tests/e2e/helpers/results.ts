@@ -3,7 +3,7 @@
 //
 // Floor/a11y states for the results screen. Mocks go in before the page
 // loads (a reload that sees them).
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 const RESULTS = '**/api/competitions/*/results';
 
