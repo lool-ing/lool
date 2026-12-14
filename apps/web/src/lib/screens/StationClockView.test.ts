@@ -78,7 +78,10 @@ describe('StationClockView', () => {
     );
     const sets = vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/set'));
     expect(sets).toHaveLength(1);
-    expect(JSON.parse(String(sets[0]![1]!.body))).toEqual({ expect_serial: 7 });
+    expect(JSON.parse(String(sets[0]![1]!.body))).toEqual({
+      expect_serial: 7,
+      expect_clock_offset_min: 60,
+    });
     expect(document.body.textContent).toContain('inte ställd'); // 45, on a course
   });
 });

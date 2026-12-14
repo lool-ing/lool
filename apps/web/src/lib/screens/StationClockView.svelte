@@ -96,20 +96,19 @@
       no_reader: t('clocks.noReader'),
       several_readers: t('clocks.severalReaders'),
       clock_failed: t('clocks.readFailed'),
-      clock_unreadable: t('clocks.unreadable'),
       no_serial: t('clocks.noSerial'),
     })[code];
 
   /** A check or set: its entry, or an error code (see AutoDeps). */
   async function send(
     action: 'check' | 'set',
-    expectSerial?: number
+    expect?: { serial: number; clockOffsetMin: number }
   ): Promise<StationClockEntry | string> {
     try {
       const { reader_mode_unknown, clock_offset_min_now, ...answer } = await postStationClock(
         competitionId,
         action,
-        expectSerial
+        expect
       );
       const entry = answer as StationClockEntry;
       readerMode = reader_mode_unknown;
@@ -129,7 +128,10 @@
       const body = (err as { body?: ErrorBody } | null)?.body;
       last = null;
       if (NOTHING_WRITTEN.has(code) && auto) error = null; // the note says what to do
-      else if (body?.error === 'log_failed' && body.entry) {
+      else if (body?.error === 'offset_changed') {
+        clockOffsetMin = (body as { clock_offset_min?: number }).clock_offset_min ?? clockOffsetMin;
+        error = t('clocks.offsetChanged');
+      } else if (body?.error === 'log_failed' && body.entry) {
         error = t('clocks.logFailed', { unit: unitName(body.entry.station_code, body.entry.mode) });
       } else error = known(body?.error ?? '') ?? userMessage(err);
       return code;
@@ -159,10 +161,16 @@
     } catch {
       audio = null; // no sound: the green row and the text say it
     }
+    // The run's competition clock, fresh: every set is checked against it.
+    busy = 'load';
+    error = null;
+    await load();
+    const runOffset = clockOffsetMin;
+    if (runOffset === null) return;
     auto = looping = true;
     ended = error = note = null;
     const end = await autoSet({
-      set: (serial) => send('set', serial),
+      set: (serial) => send('set', { serial, clockOffsetMin: runOffset }),
       probe: async () => {
         try {
           const probe = await probeStationClock(competitionId);
@@ -174,7 +182,8 @@
             error = t('clocks.offsetChanged');
             return 'offset_changed';
           }
-          return probe.serial_number ?? 'no_serial';
+          if (probe.serial_number == null) return 'no_serial';
+          return { serial: probe.serial_number, read: probe.offset_ms !== null };
         } catch (err) {
           return errorCode(err);
         }
@@ -298,11 +307,18 @@
           {#if last.event_type === 'station_clock_set'}
             {t('clocks.wasSet', { before: offset(last.offset_before_ms) })}
           {/if}
-          {t('clocks.now', { offset: offset(last.offset_ms), within: seconds(last.uncertainty_ms) })}
-          {#if state === 'agrees'}
-            {last.event_type === 'station_clock_set' ? t('clocks.confirmed') : t('clocks.agrees')}
+          {#if last.offset_ms === null}
+            {t('clocks.unreadable')}
           {:else}
-            {state === 'off' ? t('clocks.off') : t('clocks.unsure')}
+            {t('clocks.now', {
+              offset: offset(last.offset_ms),
+              within: seconds(last.uncertainty_ms),
+            })}
+            {#if state === 'agrees'}
+              {last.event_type === 'station_clock_set' ? t('clocks.confirmed') : t('clocks.agrees')}
+            {:else}
+              {state === 'off' ? t('clocks.off') : t('clocks.unsure')}
+            {/if}
           {/if}
         {/if}
       </div>
