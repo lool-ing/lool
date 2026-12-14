@@ -22,6 +22,8 @@ describe('StationClockView', () => {
     const unknown = {
       event_type: 'station_clock_set',
       station_code: 31,
+      serial_number: 7,
+      mode: 0x32,
       offset_before_ms: 4_000,
       offset_ms: 10,
       uncertainty_ms: 40,
@@ -30,9 +32,16 @@ describe('StationClockView', () => {
       at_ms: Date.UTC(2026, 11, 13, 9, 0),
       reader_mode_unknown: false,
     };
-    global.fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+    const probe = { station_code: 31, serial_number: 7, mode: 0x32, offset_ms: 4_000 };
+    global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const list = { entries: [], clock_offset_min: 60, course_controls: [31, 45] };
-      const body = init?.method === 'POST' ? unknown : list;
+      const url = String(input);
+      const body =
+        init?.method !== 'POST'
+          ? list
+          : url.endsWith('/probe')
+            ? { ...probe, uncertainty_ms: 40, reader_mode_unknown: false }
+            : unknown;
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -51,7 +60,7 @@ describe('StationClockView', () => {
     }
     flushSync();
     const result = document.querySelector('[data-testid="clocks-result"]')!.textContent!;
-    expect(result).toContain('Kontroll 31:');
+    expect(result).toContain('Kontroll 31, serienr 7:');
     expect(result).toContain('Okänt om klockan ställdes');
     expect(result).not.toContain('Klockan stämmer');
     // Not shown as set: no time in Ställd, only "okänt".
@@ -61,8 +70,9 @@ describe('StationClockView', () => {
     expect(document.querySelector('[data-testid="clocks-ended"]')!.textContent).toContain(
       'Automatiskt läge har stoppat'
     );
-    const posts = vi.mocked(global.fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(posts).toHaveLength(1);
+    const sets = vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/set'));
+    expect(sets).toHaveLength(1);
+    expect(JSON.parse(String(sets[0]![1]!.body))).toEqual({ expect_serial: 7 });
     expect(document.body.textContent).toContain('inte ställd'); // 45, on a course
   });
 });

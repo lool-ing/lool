@@ -1634,7 +1634,7 @@
   "clocks.state.todo": "inte ställd",
   "clocks.confirmed": "Ställningen är bekräftad: klockan stämmer.",
   "clocks.unsure": "Läsningen är för osäker för att säga om klockan stämmer. Läs klockan igen.",
-  "clocks.logFailed": "Kontroll {{code}} lästes eller ställdes, men det gick inte att spara i loggen. Läs den med Läs klockan.",
+  "clocks.logFailed": "{{unit}} lästes eller ställdes, men det gick inte att spara i loggen. Läs den med Läs klockan.",
   "clocks.severalReaders": "Flera läsare är anslutna, så LooL vet inte vilken kontrollen ligger på. Koppla ur alla utom den du ställer klockor med.",
   "clocks.offsetChanged": "Tävlingens tid ändrades. Kontroller som ställts före ändringen går fel nu: ställ om dem.",
   "clocks.autoStopped": "Automatiskt läge har stoppat och skriver inget mer. Läs kontrollen med Läs klockan innan du trycker Starta igen.",
@@ -1647,7 +1647,10 @@
   "clocks.unitUnknown": "Okänd enhet",
   "clocks.serial": "serienr {{serial}}",
   "clocks.unverified": "Klockan ställdes, men kunde inte läsas tillbaka. Läs den med Läs klockan innan du går vidare.",
-  "clocks.swapped": "En annan enhet lades på medan klockan ställdes, så det är okänt vilken som fick tiden. Läs båda med Läs klockan.",
+  "clocks.swapped": "En annan enhet (serienr {{serial}}) lades på medan klockan ställdes, så det är okänt vilken som fick tiden. Läs båda med Läs klockan.",
   "clocks.changed": "En annan enhet lades på under läsningen, så inget skrevs. Lägg på en kontroll i taget och försök igen.",
-  "clocks.notWritten": "Kontrollen svarade inte ordentligt, så inget skrevs. Vrid eller flytta den på läsaren och försök igen."
+  "clocks.notWritten": "Kontrollen svarade inte ordentligt, så inget skrevs. Vrid eller flytta den på läsaren och försök igen.",
+  "clocks.role.unit": "Enhet",
+  "clocks.readFailed": "Läsningen misslyckades eller blev för osäker. Läs klockan igen.",
+  "clocks.noSerial": "Svaret saknar enhetens serienummer, så LooL kan inte hålla isär enheterna. Ladda om sidan."
 }

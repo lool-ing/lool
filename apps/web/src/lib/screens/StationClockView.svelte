@@ -65,6 +65,10 @@
   /** 'Start 1', 'Kontroll 31'; a unit whose code was lost: 'Okänd enhet'. */
   const unitName = (code: number | null, mode: number | null | undefined): string =>
     code === null ? t('clocks.unitUnknown') : `${t(`clocks.role.${roleOf(mode)}`)} ${code}`;
+  /** 'Kontroll 31, serienr 7' */
+  const unitLabel = (e: StationClockEntry): string =>
+    unitName(e.station_code, e.mode) +
+    (e.serial_number == null ? '' : `, ${t('clocks.serial', { serial: e.serial_number })}`);
   const decimal = (): string => (currentLocale() === 'en' ? '.' : ',');
   const offset = (ms: number | null): string => (ms === null ? '—' : formatOffset(ms, decimal()));
   const seconds = (ms: number | null): string =>
@@ -91,6 +95,8 @@
       not_written: t('clocks.notWritten'),
       no_reader: t('clocks.noReader'),
       several_readers: t('clocks.severalReaders'),
+      clock_failed: t('clocks.readFailed'),
+      no_serial: t('clocks.noSerial'),
     })[code];
 
   /** A check or set: its entry, or an error code (see AutoDeps). */
@@ -99,7 +105,7 @@
     expectSerial?: number
   ): Promise<StationClockEntry | string> {
     try {
-      const { reader_mode_unknown, ...answer } = await postStationClock(
+      const { reader_mode_unknown, clock_offset_min_now, ...answer } = await postStationClock(
         competitionId,
         action,
         expectSerial
@@ -109,9 +115,10 @@
       entries = [...entries, entry];
       last = entry;
       error = null;
-      if (clockOffsetMin !== null && entry.clock_offset_min !== clockOffsetMin) {
-        // The controls set before were set to the old competition clock.
-        clockOffsetMin = entry.clock_offset_min;
+      const now = clock_offset_min_now ?? entry.clock_offset_min;
+      if (now !== entry.clock_offset_min || (clockOffsetMin !== null && now !== clockOffsetMin)) {
+        // This one, or those set before, were set to another competition clock.
+        clockOffsetMin = now;
         error = t('clocks.offsetChanged');
         return 'offset_changed';
       }
@@ -122,7 +129,7 @@
       last = null;
       if (NOTHING_WRITTEN.has(code) && auto) error = null; // the note says what to do
       else if (body?.error === 'log_failed' && body.entry) {
-        error = t('clocks.logFailed', { code: body.entry.station_code });
+        error = t('clocks.logFailed', { unit: unitName(body.entry.station_code, body.entry.mode) });
       } else error = known(body?.error ?? '') ?? userMessage(err);
       return code;
     }
@@ -154,12 +161,12 @@
     auto = looping = true;
     ended = error = note = null;
     const end = await autoSet({
-      set: (expectSerial) => send('set', expectSerial),
+      set: (serial) => send('set', serial),
       probe: async () => {
         try {
           const { reader_mode_unknown, serial_number } = await probeStationClock(competitionId);
           readerMode = reader_mode_unknown;
-          return reader_mode_unknown ? 'reader_mode' : serial_number;
+          return reader_mode_unknown ? 'reader_mode' : (serial_number ?? 'no_serial');
         } catch (err) {
           return errorCode(err);
         }
@@ -267,15 +274,12 @@
     {:else if last !== null}
       {@const state = stateOf(last)}
       <div class="box {state === 'agrees' ? 'ok' : 'warn'}" data-testid="clocks-result">
-        <strong>
-          {unitName(last.station_code, last.mode)}{#if last.serial_number != null},
-            {t('clocks.serial', { serial: last.serial_number })}{/if}:
-        </strong>
+        <strong>{unitLabel(last)}:</strong>
         {#if last.event_type === 'station_clock_set' && last.outcome !== 'set'}
           {#if last.outcome === 'unverified'}
             {t('clocks.unverified')}
-          {:else if last.station_code === null}
-            {t('clocks.swapped')}
+          {:else if last.found_serial_number !== undefined}
+            {t('clocks.swapped', { serial: last.found_serial_number })}
           {:else}
             {t('clocks.unknown')}
             {#if last.offset_ms !== null}{t('clocks.readBack', {
