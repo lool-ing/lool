@@ -1941,7 +1941,14 @@ export function postStationClock(
 }
 
 /** Which unit lies on the reader and its offset; recorded nowhere. */
-export function probeStationClock(competitionId: string): Promise<{
+/** `doneSerials`: units set this run; the edge records the read of one that
+ * reads off or not at all, and then answers with the entry (event_type…). */
+export function probeStationClock(
+  competitionId: string,
+  doneSerials: number[] = []
+): Promise<{
+  event_type?: 'station_clock_checked';
+  at_ms?: number;
   station_code: number;
   serial_number: number;
   mode: number;
@@ -1953,7 +1960,7 @@ export function probeStationClock(competitionId: string): Promise<{
 }> {
   return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock/probe`, {
     method: 'POST',
-    body: {},
+    body: { done_serials: doneSerials },
   });
 }
 

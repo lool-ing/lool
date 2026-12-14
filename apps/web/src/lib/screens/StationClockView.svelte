@@ -174,10 +174,15 @@
     looping = true;
     const end = await autoSet({
       set: (serial) => send('set', { serial, clockOffsetMin: runOffset }),
-      probe: async () => {
+      probe: async (done) => {
         try {
-          const probe = await probeStationClock(competitionId);
-          readerMode = probe.reader_mode_unknown;
+          const { reader_mode_unknown, ...probe } = await probeStationClock(competitionId, done);
+          if (probe.event_type) {
+            // A unit set this run read off or not at all: the edge recorded it.
+            entries = [...entries, probe as StationClockEntry];
+            last = probe as StationClockEntry;
+          }
+          readerMode = reader_mode_unknown;
           if (readerMode) return 'reader_mode';
           if (clockOffsetMin !== null && probe.clock_offset_min !== clockOffsetMin) {
             // The units set this run were set to another competition clock.
@@ -189,6 +194,10 @@
           const { serial_number: serial, offset_ms, uncertainty_ms } = probe;
           return { serial, offset_ms, uncertainty_ms };
         } catch (err) {
+          const body = (err as { body?: ErrorBody } | null)?.body;
+          if (body?.error === 'log_failed' && body.entry) {
+            error = t('clocks.logFailed', { unit: unitName(body.entry.station_code, body.entry.mode) });
+          }
           return errorCode(err);
         }
       },
@@ -202,11 +211,10 @@
     if (end === 'idle') ended = t('clocks.autoIdle');
     else if (end !== 'stopped') {
       ended = t('clocks.autoStopped');
-      if ('error' in end && end.error === 'done_changed' && end.entry) {
-        // Record what it reads now, so its row and the count follow.
-        await send('check');
+      if ('error' in end && end.entry && end.error === 'done_unsure') last = null;
+      if ('error' in end && end.entry && (end.error === 'done_changed' || end.error === 'done_unsure')) {
         const unit = unitName(end.entry.station_code, end.entry.mode);
-        error = t('clocks.doneChanged', { unit });
+        error = t(end.error === 'done_changed' ? 'clocks.doneChanged' : 'clocks.doneUnsure', { unit });
       } else if ('error' in end) error ??= known(end.error) ?? null;
     }
   }

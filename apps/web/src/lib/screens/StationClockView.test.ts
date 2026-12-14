@@ -114,7 +114,7 @@ describe('StationClockView', () => {
     expect(posts).toHaveLength(0);
   });
 
-  it('a done unit that then reads off is read and recorded: its row and the count follow', async () => {
+  it('a done unit that then reads off is recorded by that probe: its row and the count follow', async () => {
     const base = { station_code: 31, serial_number: 7, mode: 0x32, uncertainty_ms: 40 };
     const set = {
       ...base,
@@ -140,10 +140,10 @@ describe('StationClockView', () => {
         init?.method !== 'POST'
           ? { entries: [], clock_offset_min: 60, course_controls: [31] }
           : url.endsWith('/probe')
-            ? { ...base, offset_ms: probes++ === 0 ? 4_000 : off, clock_offset_min: 60 }
-            : url.endsWith('/set')
-              ? set
-              : { ...check, at_ms: set.at_ms + 2_000, reader_mode_unknown: false };
+            ? probes++ === 0
+              ? { ...base, offset_ms: 4_000, clock_offset_min: 60 }
+              : { ...check, at_ms: set.at_ms + 2_000 } // the edge recorded this read
+            : set;
       return new Response(JSON.stringify({ reader_mode_unknown: false, ...body }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -161,9 +161,15 @@ describe('StationClockView', () => {
       await tick();
     }
     flushSync();
-    const calls = vi.mocked(global.fetch).mock.calls.map(([url]) => String(url).split('/').pop());
-    expect(calls.filter((c) => c === 'set')).toHaveLength(1);
-    expect(calls.filter((c) => c === 'check')).toHaveLength(1);
+    const posts = vi
+      .mocked(global.fetch)
+      .mock.calls.filter(([, init]) => init?.method === 'POST')
+      .map(([url, init]) => [String(url).split('/').pop(), JSON.parse(String(init!.body))]);
+    expect(posts).toEqual([
+      ['probe', { done_serials: [] }],
+      ['set', { expect_serial: 7, expect_clock_offset_min: 60 }],
+      ['probe', { done_serials: [7] }],
+    ]);
     expect(document.querySelector('[data-testid="clocks-row"]')!.textContent).toContain('går fel');
     expect(document.querySelector('[data-testid="clocks-progress"]')!.textContent).toContain(
       '0 av 1'
