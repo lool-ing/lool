@@ -127,6 +127,8 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       clock_offset_min: clockOffsetMin,
       course_controls: codes.map((c) => c.code),
       entries: rows.map((r) => ({ ...r.payload, at_ms: r.at })),
+      // This computer's clock: the screen ages readings by it, not its own.
+      now_ms: Date.now(),
     };
   });
 

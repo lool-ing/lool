@@ -595,6 +595,7 @@ describe('station clock', () => {
       list.json().entries.map((e: { event_type: string }) => e.event_type),
       ['station_clock_set', 'station_clock_round_started', 'station_clock_checked']
     );
+    near(list.json().now_ms, Date.now()); // the screen ages readings by this clock
     const none = await app.inject({
       method: 'POST',
       url: '/api/competitions/nope/station-clock/round',
