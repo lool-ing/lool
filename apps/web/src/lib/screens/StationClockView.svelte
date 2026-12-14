@@ -52,8 +52,11 @@
   let last = $state<StationClockEntry | null>(null);
   // Busy while the list loads too: a late list must not replace a new entry.
   let busy = $state<'load' | 'check' | 'round' | null>('load');
-  /** Now, each minute: a set turns due as it ages. */
+  /** Now on the edge's clock, each minute: a reading turns due as it ages.
+   * The edge times every entry; this browser's clock may be wrong. */
+  let edgeSkewMs = 0;
   let now = $state(Date.now());
+  const edgeNow = (): number => Date.now() + edgeSkewMs;
   let error = $state<string | null>(null);
   let readerMode = $state(false);
   /** Automatic mode asked to run, and its loop still running. */
@@ -168,7 +171,7 @@
     busy = 'round';
     try {
       entries = [...entries, await startStationClockRound(competitionId)];
-      now = Date.now();
+      now = edgeNow();
       last = ended = error = null;
     } catch (err) {
       error = userMessage(err);
@@ -256,11 +259,15 @@
   /** Whether the list loaded. */
   async function load(): Promise<boolean> {
     try {
+      let nowMs: number | undefined;
       ({
         entries,
         clock_offset_min: clockOffsetMin,
         course_controls: courseCodes,
+        now_ms: nowMs,
       } = await listStationClocks(competitionId));
+      edgeSkewMs = (nowMs ?? Date.now()) - Date.now();
+      now = edgeNow();
       return true;
     } catch (err) {
       error = userMessage(err);
@@ -277,7 +284,7 @@
     };
     document.addEventListener('visibilitychange', hidden);
     void load();
-    const tick = setInterval(() => (now = Date.now()), 60_000);
+    const tick = setInterval(() => (now = edgeNow()), 60_000);
     return () => {
       clearInterval(tick);
       auto = false;

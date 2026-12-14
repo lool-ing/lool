@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import type { StationClockEntry } from '#lib/api/client.ts';
 import {
   autoSet,
-  SET_DUE_MS,
+  DUE_MS,
   clockRows,
   codesDone,
   formatOffset,
@@ -200,13 +200,25 @@ describe('rounds and age', () => {
   });
 
   it('a set more than a day old is due, not agreeing; a wrong clock still reads off', () => {
-    const now = 100 * SET_DUE_MS;
+    const now = 100 * DUE_MS;
     const rows = (at: number, off = 10) =>
       clockRows([unit(set(31, 4_000, off, at), 7)], 60, [31], now);
-    expect(rows(now - SET_DUE_MS - 1)[0]!.state).toBe('due');
-    expect(rows(now - SET_DUE_MS + 1)[0]!.state).toBe('agrees');
-    expect(rows(now - 2 * SET_DUE_MS, 3_000)[0]!.state).toBe('off');
-    expect(codesDone(rows(now - SET_DUE_MS - 1), [31])).toBe(0);
+    expect(rows(now - DUE_MS - 1)[0]!.state).toBe('due');
+    expect(rows(now - DUE_MS + 1)[0]!.state).toBe('agrees');
+    expect(rows(now - 2 * DUE_MS, 3_000)[0]!.state).toBe('off');
+    expect(codesDone(rows(now - DUE_MS - 1), [31])).toBe(0);
+  });
+
+  it('the latest agreeing reading decides, a check as well as a set', () => {
+    const now = 100 * DUE_MS;
+    const old = unit(set(31, 4_000, 10, now - 3 * DUE_MS), 7);
+    const today = (off: number) =>
+      clockRows([old, unit(check(31, off, now - 1_000), 7)], 60, [31], now);
+    expect(today(10)[0]!.state).toBe('agrees');
+    expect(codesDone(today(10), [31])).toBe(1);
+    expect(today(3_000)[0]!.state).toBe('off');
+    const oldCheck = [old, unit(check(31, 10, now - DUE_MS - 1), 7)];
+    expect(clockRows(oldCheck, 60, [31], now)[0]!.state).toBe('due');
   });
 });
 
