@@ -487,6 +487,19 @@ describe('station clock', () => {
     assert.equal(logged().length, 0);
   });
 
+  test("GET lists in the order recorded, though this computer's clock was set back", async (t) => {
+    const now = Date.now();
+    t.mock.timers.enable({ apis: ['Date'], now });
+    await post('set');
+    t.mock.timers.setTime(now - 60_000);
+    await post('check');
+    const res = await app.inject({ method: 'GET', url: `/api/competitions/${id}/station-clock` });
+    assert.deepEqual(
+      res.json().entries.map((e: { event_type: string }) => e.event_type),
+      ['station_clock_set', 'station_clock_checked']
+    );
+  });
+
   test('GET for a competition that does not exist: 404', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/competitions/nope/station-clock' });
     assert.equal(res.statusCode, 404);
