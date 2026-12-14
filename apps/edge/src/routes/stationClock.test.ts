@@ -67,8 +67,11 @@ class MockControl {
   shortInfo = false;
   /** After the next reply to `cmd`, `to` lies on the reader in its place. */
   swap: { cmd: number; to: Unit } | null = null;
+  /** Called as SET_TIME arrives, before it is answered or dropped. */
+  onSet = (): void => {};
   sendMessage(message: SiMessageWithoutMode): Promise<number[][]> {
     const { command, parameters } = message;
+    if (command === proto.cmd.SET_TIME) this.onSet();
     if (this.fail.has(command)) return Promise.reject(new Error('timed out (mock)'));
     const { serial, code, mode } = this.unit;
     let reply: number[] = [];
@@ -235,6 +238,30 @@ describe('station clock', () => {
     assert.equal(logged().length, 1);
   });
 
+  test('a write neither confirmed nor read back is unknown, still of its unit', async () => {
+    control.fail.add(proto.cmd.SET_TIME);
+    control.onSet = () => control.fail.add(proto.cmd.GET_TIME);
+    const body = (await post('set')).json();
+    assert.equal(body.outcome, 'unknown');
+    assert.deepEqual([body.station_code, body.serial_number, body.mode], [CODE, 1001, 0x32]);
+  });
+
+  test('a never-set clock confirmed but not read back is unverified, of its unit', async () => {
+    control.unset = true;
+    control.silentAfterSet = true;
+    const body = (await post('set')).json();
+    assert.equal(body.outcome, 'unverified');
+    assert.deepEqual([body.station_code, body.serial_number], [CODE, 1001]);
+    assert.equal(body.offset_before_ms, null);
+  });
+
+  test('the competition clock moved during the set: the answer says so', async () => {
+    control.onSet = () => setCompetition('2026-06-01', localMin + 120);
+    const body = (await post('set')).json();
+    assert.equal(body.clock_offset_min, localMin + 60);
+    assert.equal(body.clock_offset_min_now, localMin + 120);
+  });
+
   test('a clock that was never set can be set; its before is unknown', async () => {
     control.unset = true;
     const body = (await post('set')).json();
@@ -260,8 +287,10 @@ describe('station clock', () => {
       assert.equal(res.statusCode, 200);
       const body = res.json();
       assert.equal(body.outcome, 'unknown');
+      // Either may have taken the time: both units are named.
       assert.equal(body.serial_number, 1001);
-      assert.equal(body.station_code, null);
+      assert.equal(body.station_code, CODE);
+      assert.equal(body.found_serial_number, 2002);
       assert.equal(logged().length, 1);
     });
   }

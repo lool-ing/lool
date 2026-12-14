@@ -389,12 +389,15 @@ export type EventPayload =
       // confirmed but not read back; 'unknown': not confirmed (offset_ms is
       // then a read-back, or null), or another unit was laid on meanwhile.
       // station_code and serial_number are null when the station gave no
-      // more; both are absent (and offset_before_ms may come from another
-      // session) in events recorded before LooL read the unit.
+      // more; serial_number and mode are absent (and offset_before_ms may
+      // come from another session) in events recorded before LooL read the
+      // unit.
       event_type: 'station_clock_set';
       station_code: number | null;
       serial_number?: number | null;
       mode?: number | null;
+      // Another unit laid on during the set: it too may have taken the time.
+      found_serial_number?: number;
       offset_before_ms: number | null;
       offset_ms: number | null;
       uncertainty_ms: number | null;
