@@ -379,8 +379,9 @@ export type EventPayload =
       // number and its mode byte, raw (StationMode, low four bits the role).
       serial_number?: number;
       mode?: number;
-      offset_ms: number;
-      uncertainty_ms: number;
+      // Null: the unit answered, but its clock gave no reading.
+      offset_ms: number | null;
+      uncertainty_ms: number | null;
       clock_offset_min: number;
     }
   | {

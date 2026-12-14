@@ -1653,5 +1653,5 @@
   "clocks.role.unit": "Enhet",
   "clocks.readFailed": "Läsningen misslyckades eller blev för osäker. Läs klockan igen.",
   "clocks.noSerial": "Svaret saknar enhetens serienummer, så LooL kan inte hålla isär enheterna. Ladda om sidan.",
-  "clocks.unreadable": "Kontrollen svarar, men dess klocka går inte att läsa (kanske aldrig ställd). Ställ den med Starta."
+  "clocks.unreadable": "Kontrollen svarar, men klockan gick inte att läsa: den är kanske aldrig ställd, eller så störde datorn läsningen. Läs igen, eller ställ den med Starta."
 }

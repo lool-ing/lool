@@ -122,11 +122,28 @@ describe('clockRows', () => {
     expect(codesDone(after, [32])).toBe(0);
   });
 
-  it('a later uncertain set with only a code blocks the code; an older row does not', () => {
+  it('an uncertain set with only a code blocks it until every unit is read after it', () => {
     const green = { ...set(31, 5_000, 10, 2), serial_number: 7 };
     const vague = { ...set(31, 0, null, 3, 'unverified'), serial_number: null };
+    const spare = { ...check(31, 20, 4), serial_number: 8 };
     expect(codesDone(clockRows([green, vague], 60, [31]), [31])).toBe(0);
+    // The spare read later says nothing of unit 7, which the write may have reached.
+    expect(codesDone(clockRows([green, vague, spare], 60, [31]), [31])).toBe(0);
+    const again = { ...check(31, 10, 5), serial_number: 7 };
+    expect(codesDone(clockRows([green, vague, spare, again], 60, [31]), [31])).toBe(1);
     expect(codesDone(clockRows([check(31, 4_000, 1), green], 60, [31]), [31])).toBe(1);
+  });
+
+  it('a unit laid on during a set loses its old role: it blocks the code it answered with', () => {
+    const finish = { ...check(11, 10, 1), serial_number: 9, mode: 0x04 };
+    const green = { ...set(31, 3_000, 10, 2), serial_number: 7, mode: 0x32 };
+    const swapped = {
+      ...set(31, 0, null, 3, 'unknown'),
+      serial_number: 7,
+      found_serial_number: 9,
+      found_station_code: 31,
+    };
+    expect(codesDone(clockRows([finish, green, swapped], 60, [31]), [31])).toBe(0);
   });
 
   it('a finish unit with a course code neither counts for the control nor hides it', () => {
@@ -200,7 +217,8 @@ function reader(script: (pauses: number, r: Reader) => void) {
         const e = set(r.on.code, 0, unknown ? null : r.on.off, pauses, unknown ? 'unknown' : 'set');
         return { ...e, serial_number: r.on.serial };
       }),
-    probe: () => call('probe', () => r.on?.serial ?? 'station_asleep'),
+    probe: () =>
+      call('probe', () => (r.on ? { serial: r.on.serial, read: !r.unread } : 'station_asleep')),
     sleep: async () => {
       pauses++;
       script(pauses, r);
@@ -216,6 +234,8 @@ interface Reader {
   /** How a set leaves the clock: 'set' agrees, 'unknown', or 'off'. */
   result: 'set' | 'unknown' | 'off';
   answers: string[];
+  /** The probe reads the unit but not its clock. */
+  unread?: boolean;
 }
 const unit31 = () => ({ code: 31, serial: 1, off: 5_000 });
 const unit32 = () => ({ code: 32, serial: 2, off: -3_000 });
@@ -250,6 +270,18 @@ describe('autoSet', () => {
     expect(rd.done).toEqual([31, 32]);
   });
 
+  it('a unit whose clock cannot be read is set; once done, such a read is no sign of done', async () => {
+    const rd = reader((n, r) => {
+      if (n === 1) r.unread = true; // after the set: the clock gives no reading
+      if (n === 3) rd.stop();
+    });
+    rd.r.on = unit31();
+    rd.r.unread = true; // never set
+    await autoSet(rd.deps);
+    expect(writes(rd.calls)).toEqual(['set 1']);
+    expect(rd.notes.filter((n) => n.kind === 'swap')).toHaveLength(1); // the set's own
+  });
+
   it('a set answered without the serial number it was for stops it, without a beep', async () => {
     const rd = reader(() => {});
     rd.r.on = unit31();
@@ -266,7 +298,7 @@ describe('autoSet', () => {
       rd.r.answers = [answer];
       rd.deps.probe = async () => {
         rd.calls.push('probe');
-        return 1;
+        return { serial: 1, read: true };
       };
       await autoSet(rd.deps);
       expect(rd.notes).toContainEqual({ kind: 'adjust' });

@@ -26,9 +26,10 @@
 // competition_not_found, 503 no_reader, 409 several_readers (which one holds
 // the control is not clear), 503 station_asleep (wake the control with a
 // card), 409 station_changed (another unit than the one read or expected),
-// 500 not_written; for a check, 409 clock_unreadable (the unit answered, but
-// its clock cannot be read: set it) and 500 clock_failed. A probe answers a
-// clock it cannot read with the unit and offset_ms null. 500 log_failed: the clock
+// 500 not_written, 409 offset_changed (the competition clock is no longer
+// the set's expect_clock_offset_min); for a check, 500 clock_failed. A check
+// or probe of a unit whose clock cannot be read (never set, or this
+// computer's clock stepped) answers with the unit and offset_ms null. 500 log_failed: the clock
 // was read or set but the event not stored; `entry` says what it was. An
 // answer's clock_offset_min_now is the competition clock after the operation.
 // reader_mode_unknown: the reader may still forward to the control; card
@@ -110,198 +111,200 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
   });
 
   for (const action of ['check', 'set', 'probe'] as const) {
-    app.post<{ Params: { id: string }; Body: { expect_serial?: unknown } | undefined }>(
-      `/api/competitions/:id/station-clock/${action}`,
-      async (req, reply) => {
-        const { id } = req.params;
-        const expectSerial = action === 'set' ? req.body?.expect_serial : undefined;
-        if (expectSerial !== undefined && !isSerial(expectSerial)) {
-          return reply.code(400).send({ error: 'invalid_expect_serial' });
+    app.post<{
+      Params: { id: string };
+      Body: { expect_serial?: unknown; expect_clock_offset_min?: unknown } | undefined;
+    }>(`/api/competitions/:id/station-clock/${action}`, async (req, reply) => {
+      const { id } = req.params;
+      const expectSerial = action === 'set' ? req.body?.expect_serial : undefined;
+      if (expectSerial !== undefined && !isSerial(expectSerial)) {
+        return reply.code(400).send({ error: 'invalid_expect_serial' });
+      }
+      const expectOffset = action === 'set' ? req.body?.expect_clock_offset_min : undefined;
+      if (expectOffset !== undefined && !Number.isInteger(expectOffset)) {
+        return reply.code(400).send({ error: 'invalid_expect_clock_offset_min' });
+      }
+
+      // Whether the reader's direct mode was confirmed after the coupled
+      // session; the library throws ReaderModeUnknownError when not.
+      let readerModeUnknown = false;
+      const run = async <T>(op: () => Promise<T>): Promise<T> => {
+        try {
+          return await op();
+        } catch (err) {
+          if (!(err instanceof ReaderModeUnknownError)) throw err;
+          readerModeUnknown = true;
+          if (err.operation.ok) return err.operation.value as T;
+          throw err.operation.error;
         }
+      };
 
-        // Whether the reader's direct mode was confirmed after the coupled
-        // session; the library throws ReaderModeUnknownError when not.
-        let readerModeUnknown = false;
-        const run = async <T>(op: () => Promise<T>): Promise<T> => {
-          try {
-            return await op();
-          } catch (err) {
-            if (!(err instanceof ReaderModeUnknownError)) throw err;
-            readerModeUnknown = true;
-            if (err.operation.ok) return err.operation.value as T;
-            throw err.operation.error;
-          }
-        };
+      return oneAtATime(async () => {
+        const clockOffsetMin = clockOffsetOf(id);
+        if (clockOffsetMin === undefined) {
+          return reply.code(404).send({ error: 'competition_not_found' });
+        }
+        const readers = app.bridgeLifecycles.filter((lc) => lc.status().connected);
+        if (readers.length > 1) return reply.code(409).send({ error: 'several_readers' });
+        const station = readers[0]?.getStation() ?? null;
+        if (!station) return reply.code(503).send({ error: 'no_reader' });
+        if (expectOffset !== undefined && expectOffset !== clockOffsetMin) {
+          // The run set its units to another competition clock: write nothing.
+          return reply
+            .code(409)
+            .send({ error: 'offset_changed', clock_offset_min: clockOffsetMin });
+        }
+        const options = { offsetMin: clockOffsetMin };
 
-        return oneAtATime(async () => {
-          const clockOffsetMin = clockOffsetOf(id);
-          if (clockOffsetMin === undefined) {
-            return reply.code(404).send({ error: 'competition_not_found' });
-          }
-          const readers = app.bridgeLifecycles.filter((lc) => lc.status().connected);
-          if (readers.length > 1) return reply.code(409).send({ error: 'several_readers' });
-          const station = readers[0]?.getStation() ?? null;
-          if (!station) return reply.code(503).send({ error: 'no_reader' });
-          const options = { offsetMin: clockOffsetMin };
-
-          let payload: EventPayload;
-          try {
-            if (action !== 'set') {
-              let t;
-              try {
-                t = await run(() => getCoupledStationTime(station, options));
-              } catch (err) {
-                if (!(err instanceof ClockUnreadableError)) throw err;
-                // The unit answered, but its clock gives no offset (never set,
-                // or this computer's clock stepped): a set can still reach it.
-                const unit = {
-                  station_code: err.stationCode,
-                  serial_number: err.serialNumber,
-                  mode: err.mode,
-                  reader_mode_unknown: readerModeUnknown,
-                };
-                if (action === 'check') {
-                  return reply.code(409).send({ error: 'clock_unreadable', ...unit });
-                }
-                return {
-                  ...unit,
-                  offset_ms: null,
-                  uncertainty_ms: null,
-                  clock_offset_min: clockOffsetMin,
-                };
-              }
-              const unit = {
+        let payload: EventPayload;
+        try {
+          if (action !== 'set') {
+            let unit;
+            try {
+              const t = await run(() => getCoupledStationTime(station, options));
+              unit = {
                 station_code: t.stationCode,
                 serial_number: t.serialNumber,
                 mode: t.mode,
-                offset_ms: t.offsetMs,
-                uncertainty_ms: t.uncertaintyMs,
+                offset_ms: t.offsetMs as number | null,
+                uncertainty_ms: t.uncertaintyMs as number | null,
               };
-              // Waiting for a set control to be taken away: not a check.
-              if (action === 'probe') {
-                return {
-                  ...unit,
-                  clock_offset_min: clockOffsetMin,
-                  reader_mode_unknown: readerModeUnknown,
-                };
-              }
-              payload = {
-                event_type: 'station_clock_checked',
+            } catch (err) {
+              if (!(err instanceof ClockUnreadableError)) throw err;
+              // The unit answered, but its clock gives no offset (never set,
+              // or this computer's clock stepped): a set can still reach it.
+              unit = {
+                station_code: err.stationCode,
+                serial_number: err.serialNumber,
+                mode: err.mode,
+                offset_ms: null,
+                uncertainty_ms: null,
+              };
+            }
+            // Waiting for a set control to be taken away: not a check.
+            if (action === 'probe') {
+              return {
                 ...unit,
                 clock_offset_min: clockOffsetMin,
+                reader_mode_unknown: readerModeUnknown,
               };
-            } else {
-              const common = {
-                event_type: 'station_clock_set' as const,
-                clock_offset_min: clockOffsetMin,
+            }
+            payload = {
+              event_type: 'station_clock_checked',
+              ...unit,
+              clock_offset_min: clockOffsetMin,
+            };
+          } else {
+            const common = {
+              event_type: 'station_clock_set' as const,
+              clock_offset_min: clockOffsetMin,
+            };
+            try {
+              const t = await run(() =>
+                setCoupledStationTime(
+                  station,
+                  new Date(),
+                  expectSerial === undefined ? options : { ...options, expectSerial }
+                )
+              );
+              payload = {
+                ...common,
+                station_code: t.stationCode,
+                serial_number: t.serialNumber,
+                mode: t.mode,
+                offset_before_ms: t.before?.offsetMs ?? null,
+                offset_ms: t.offsetMs,
+                uncertainty_ms: t.uncertaintyMs,
+                outcome: 'set',
               };
-              try {
-                const t = await run(() =>
-                  setCoupledStationTime(
-                    station,
-                    new Date(),
-                    expectSerial === undefined ? options : { ...options, expectSerial }
-                  )
-                );
+            } catch (err) {
+              // Only these come after SET_TIME may have gone out. The unit
+              // is the one the session read first (expectSerial's, if given).
+              type Unit = {
+                stationCode?: number | undefined;
+                serialNumber?: number | undefined;
+                mode?: number | undefined;
+              };
+              const unit = (e: Unit) => ({
+                station_code: e.stationCode ?? null,
+                serial_number: e.serialNumber ?? expectSerial ?? null,
+                mode: e.mode ?? null,
+              });
+              if (err instanceof ClockReadBackError) {
                 payload = {
                   ...common,
-                  station_code: t.stationCode,
-                  serial_number: t.serialNumber,
-                  mode: t.mode,
-                  offset_before_ms: t.before?.offsetMs ?? null,
-                  offset_ms: t.offsetMs,
-                  uncertainty_ms: t.uncertaintyMs,
-                  outcome: 'set',
+                  ...unit(err),
+                  offset_before_ms: err.before?.offsetMs ?? null,
+                  offset_ms: null,
+                  uncertainty_ms: null,
+                  outcome: 'unverified',
                 };
-              } catch (err) {
-                // Only these come after SET_TIME may have gone out. The unit
-                // is the one the session read first (expectSerial's, if given).
-                type Unit = {
-                  stationCode?: number | undefined;
-                  serialNumber?: number | undefined;
-                  mode?: number | undefined;
+              } else if (err instanceof ClockWriteUnknownError) {
+                payload = {
+                  ...common,
+                  ...unit(err),
+                  offset_before_ms: null,
+                  offset_ms: err.readBack?.offsetMs ?? null,
+                  uncertainty_ms: err.readBack?.uncertaintyMs ?? null,
+                  outcome: 'unknown',
                 };
-                const unit = (e: Unit) => ({
-                  station_code: e.stationCode ?? null,
-                  serial_number: e.serialNumber ?? expectSerial ?? null,
-                  mode: e.mode ?? null,
-                });
-                if (err instanceof ClockReadBackError) {
-                  payload = {
-                    ...common,
-                    ...unit(err),
-                    offset_before_ms: err.before?.offsetMs ?? null,
-                    offset_ms: null,
-                    uncertainty_ms: null,
-                    outcome: 'unverified',
-                  };
-                } else if (err instanceof ClockWriteUnknownError) {
-                  payload = {
-                    ...common,
-                    ...unit(err),
-                    offset_before_ms: null,
-                    offset_ms: err.readBack?.offsetMs ?? null,
-                    uncertainty_ms: err.readBack?.uncertaintyMs ?? null,
-                    outcome: 'unknown',
-                  };
-                } else if (err instanceof StationChangedError && err.wrote) {
-                  // Either unit may have taken the time: both are unknown now.
-                  payload = {
-                    ...common,
-                    ...unit({ stationCode: err.stationCode, serialNumber: err.serialNumber }),
-                    found_serial_number: err.found,
-                    found_station_code: err.foundStationCode ?? null,
-                    offset_before_ms: null,
-                    offset_ms: null,
-                    uncertainty_ms: null,
-                    outcome: 'unknown',
-                  };
-                } else {
-                  throw err;
-                }
-                app.log.warn({ err, competitionId: id }, 'station clock set not confirmed');
+              } else if (err instanceof StationChangedError && err.wrote) {
+                // Either unit may have taken the time: both are unknown now.
+                payload = {
+                  ...common,
+                  ...unit({ stationCode: err.stationCode, serialNumber: err.serialNumber }),
+                  found_serial_number: err.found,
+                  found_station_code: err.foundStationCode ?? null,
+                  offset_before_ms: null,
+                  offset_ms: null,
+                  uncertainty_ms: null,
+                  outcome: 'unknown',
+                };
+              } else {
+                throw err;
               }
+              app.log.warn({ err, competitionId: id }, 'station clock set not confirmed');
             }
-          } catch (err) {
-            const reader_mode_unknown = readerModeUnknown;
-            if (err instanceof CoupledStationAsleepError) {
-              return reply.code(503).send({ error: 'station_asleep', reader_mode_unknown });
-            }
-            if (err instanceof StationChangedError) {
-              return reply.code(409).send({ error: 'station_changed', reader_mode_unknown });
-            }
-            app.log.error({ err, competitionId: id, action }, 'station clock failed');
-            const message = err instanceof Error ? err.message : String(err);
-            // From a set, any other error comes before the write (the library's word).
-            const error = action === 'set' ? 'not_written' : 'clock_failed';
-            return reply.code(500).send({ error, message, reader_mode_unknown });
           }
+        } catch (err) {
+          const reader_mode_unknown = readerModeUnknown;
+          if (err instanceof CoupledStationAsleepError) {
+            return reply.code(503).send({ error: 'station_asleep', reader_mode_unknown });
+          }
+          if (err instanceof StationChangedError) {
+            return reply.code(409).send({ error: 'station_changed', reader_mode_unknown });
+          }
+          app.log.error({ err, competitionId: id, action }, 'station clock failed');
+          const message = err instanceof Error ? err.message : String(err);
+          // From a set, any other error comes before the write (the library's word).
+          const error = action === 'set' ? 'not_written' : 'clock_failed';
+          return reply.code(500).send({ error, message, reader_mode_unknown });
+        }
 
-          const at = Date.now();
-          try {
-            insertEvent(app.loolDb, app.loolNodeId, payload.event_type, at, payload, id, {
-              source: 'screen',
-              actor: req.loolActor,
-            });
-          } catch (err) {
-            // The station was read or written all the same: say what it was.
-            app.log.error({ err, competitionId: id, ...payload }, 'station clock not logged');
-            return reply.code(500).send({
-              error: 'log_failed',
-              entry: { ...payload, at_ms: at },
-              reader_mode_unknown: readerModeUnknown,
-            });
-          }
-          app.log.info({ competitionId: id, ...payload }, `station clock ${action}`);
-          return {
-            ...payload,
-            at_ms: at,
+        const at = Date.now();
+        try {
+          insertEvent(app.loolDb, app.loolNodeId, payload.event_type, at, payload, id, {
+            source: 'screen',
+            actor: req.loolActor,
+          });
+        } catch (err) {
+          // The station was read or written all the same: say what it was.
+          app.log.error({ err, competitionId: id, ...payload }, 'station clock not logged');
+          return reply.code(500).send({
+            error: 'log_failed',
+            entry: { ...payload, at_ms: at },
             reader_mode_unknown: readerModeUnknown,
-            // The competition clock may have moved while the station was set.
-            clock_offset_min_now: clockOffsetOf(id) ?? clockOffsetMin,
-          };
-        });
-      }
-    );
+          });
+        }
+        app.log.info({ competitionId: id, ...payload }, `station clock ${action}`);
+        return {
+          ...payload,
+          at_ms: at,
+          reader_mode_unknown: readerModeUnknown,
+          // The competition clock may have moved while the station was set.
+          clock_offset_min_now: clockOffsetOf(id) ?? clockOffsetMin,
+        };
+      });
+    });
   }
 }

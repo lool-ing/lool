@@ -1921,17 +1921,22 @@ export function listStationClocks(competitionId: string): Promise<{
 }
 
 /** Read (check) or set the clock of the control lying on the reader; a set
- * with `expectSerial` writes only to that unit. `reader_mode_unknown`: the
+ * with `expect` writes only to that unit, at that competition clock. `reader_mode_unknown`: the
  * reader may still forward to the control. `clock_offset_min_now`: the
  * competition clock after the operation (it may have moved meanwhile). */
 export function postStationClock(
   competitionId: string,
   action: 'check' | 'set',
-  expectSerial?: number
+  expect?: { serial: number; clockOffsetMin: number }
 ): Promise<StationClockEntry & { reader_mode_unknown: boolean; clock_offset_min_now?: number }> {
   return apiFetch(
     `/api/competitions/${encodeURIComponent(competitionId)}/station-clock/${action}`,
-    { method: 'POST', body: expectSerial === undefined ? {} : { expect_serial: expectSerial } }
+    {
+      method: 'POST',
+      body: expect
+        ? { expect_serial: expect.serial, expect_clock_offset_min: expect.clockOffsetMin }
+        : {},
+    }
   );
 }
 

@@ -270,13 +270,22 @@ describe('station clock', () => {
       [1001, CODE, null]
     );
     const check = await post('check');
-    assert.equal(check.statusCode, 409);
-    assert.equal(check.json().error, 'clock_unreadable');
-    assert.equal(check.json().serial_number, 1001);
+    assert.equal(check.statusCode, 200);
+    assert.deepEqual([check.json().serial_number, check.json().offset_ms], [1001, null]);
+    assert.equal(logged().length, 1); // the unit is known to be on hand, its clock not
     const body = (await post('set', { expect_serial: probe.serial_number })).json();
     assert.equal(body.outcome, 'set');
     near(body.offset_ms, 0);
-    assert.equal(logged().length, 1);
+    assert.equal(logged().length, 2);
+  });
+
+  test('a set for a competition clock that moved since: 409, nothing written', async () => {
+    const res = await post('set', { expect_clock_offset_min: localMin });
+    assert.equal(res.statusCode, 409);
+    assert.deepEqual(res.json(), { error: 'offset_changed', clock_offset_min: localMin + 60 });
+    assert.equal(control.sets, 0);
+    assert.equal((await post('set', { expect_clock_offset_min: localMin + 60 })).statusCode, 200);
+    assert.equal((await post('set', { expect_clock_offset_min: 'x' })).statusCode, 400);
   });
 
   test('a clock that was never set can be set; its before is unknown', async () => {
