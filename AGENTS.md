@@ -26,6 +26,9 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e        # when you touch the web app or routes
 ```
 
+- **UI PRs** follow [VERIFICATION.md](VERIFICATION.md) and the
+  verify-ui skill: specs for each role and width in the PR, then CI's
+  screenshots and impeccable.
 - `pnpm lint` also runs the file header check and the SOFT rule
   matrix check (`scripts/check-compliance.mjs`).
 - The SportIdent library is its own repository,
