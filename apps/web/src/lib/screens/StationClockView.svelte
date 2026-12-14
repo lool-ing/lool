@@ -162,13 +162,16 @@
       audio = null; // no sound: the green row and the text say it
     }
     // The run's competition clock, fresh: every set is checked against it.
+    // `auto` first, so leaving the screen during the load stops the run.
+    auto = true;
     busy = 'load';
-    error = null;
-    await load();
-    const runOffset = clockOffsetMin;
-    if (runOffset === null) return;
-    auto = looping = true;
-    ended = error = note = null;
+    ended = error = note = last = null;
+    const runOffset = (await load()) ? clockOffsetMin : null;
+    if (runOffset === null || !auto) {
+      auto = false;
+      return;
+    }
+    looping = true;
     const end = await autoSet({
       set: (serial) => send('set', { serial, clockOffsetMin: runOffset }),
       probe: async () => {
@@ -183,7 +186,8 @@
             return 'offset_changed';
           }
           if (probe.serial_number == null) return 'no_serial';
-          return { serial: probe.serial_number, read: probe.offset_ms !== null };
+          const { serial_number: serial, offset_ms, uncertainty_ms } = probe;
+          return { serial, offset_ms, uncertainty_ms };
         } catch (err) {
           return errorCode(err);
         }
@@ -198,19 +202,25 @@
     if (end === 'idle') ended = t('clocks.autoIdle');
     else if (end !== 'stopped') {
       ended = t('clocks.autoStopped');
-      if ('error' in end) error ??= known(end.error) ?? null;
+      if ('error' in end && end.error === 'done_changed' && end.entry) {
+        const unit = unitName(end.entry.station_code, end.entry.mode);
+        error = t('clocks.doneChanged', { unit });
+      } else if ('error' in end) error ??= known(end.error) ?? null;
     }
   }
 
-  async function load(): Promise<void> {
+  /** Whether the list loaded. */
+  async function load(): Promise<boolean> {
     try {
       ({
         entries,
         clock_offset_min: clockOffsetMin,
         course_controls: courseCodes,
       } = await listStationClocks(competitionId));
+      return true;
     } catch (err) {
       error = userMessage(err);
+      return false;
     } finally {
       busy = null;
     }
