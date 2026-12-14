@@ -93,7 +93,8 @@ function refusal(
 }
 
 /** The competition a request is for: its path, a new entry's body, or the
- * competitor's row (here: whether the test's competition `id` lists it). */
+ * competitor's row. A test touches only its own competition `id`, so any
+ * other competitor fails the test instead of getting a played answer. */
 async function targetOf(
   page: Page,
   id: string,
@@ -107,10 +108,11 @@ async function targetOf(
   const competitor = /^\/api\/competitors\/([^/]+)/.exec(pathname)?.[1];
   if (competitor === undefined) return undefined;
   const res = await page.request.get(`${BASE}/api/competitions/${id}/competitors`);
-  const { competitors } = res.ok()
-    ? ((await res.json()) as { competitors: Array<{ id: string }> })
-    : { competitors: [] };
-  return competitors.some((c) => c.id === competitor) ? id : 'elsewhere';
+  if (!res.ok()) throw new Error(`competitors of ${id} → ${res.status()}`);
+  const { competitors } = (await res.json()) as { competitors: Array<{ id: string }> };
+  if (!competitors.some((c) => c.id === competitor))
+    throw new Error(`${pathname}: not a competitor of the test's competition`);
+  return id;
 }
 
 /** Answer /api and the readout channel as the edge answers `role`. */
