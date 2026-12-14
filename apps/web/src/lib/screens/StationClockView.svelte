@@ -24,7 +24,16 @@
     type StationClockEntry,
   } from '#lib/api/client.ts';
   import { formatClockTime } from '@lool-ing/shared-types';
-  import { autoSet, clockRows, formatOffset, stateOf, type AutoNote } from './station-clock.ts';
+  import {
+    NOTHING_WRITTEN,
+    autoSet,
+    clockRows,
+    codesDone,
+    formatOffset,
+    roleOf,
+    stateOf,
+    type AutoNote,
+  } from './station-clock.ts';
 
   interface Props {
     competitionId: string;
@@ -52,9 +61,10 @@
   const rows = $derived(
     clockRows(entries, clockOffsetMin ?? last?.clock_offset_min ?? 0, courseCodes)
   );
-  const courseDone = $derived(
-    rows.filter((r) => r.state === 'agrees' && courseCodes.includes(r.code)).length
-  );
+  const courseDone = $derived(codesDone(rows, courseCodes));
+  /** 'Start 1', 'Kontroll 31'; a unit whose code was lost: 'Okänd enhet'. */
+  const unitName = (code: number | null, mode: number | null | undefined): string =>
+    code === null ? t('clocks.unitUnknown') : `${t(`clocks.role.${roleOf(mode)}`)} ${code}`;
   const decimal = (): string => (currentLocale() === 'en' ? '.' : ',');
   const offset = (ms: number | null): string => (ms === null ? '—' : formatOffset(ms, decimal()));
   const seconds = (ms: number | null): string =>
@@ -77,15 +87,23 @@
   const known = (code: string): string | undefined =>
     ({
       station_asleep: t('clocks.asleep'),
+      station_changed: t('clocks.changed'),
+      not_written: t('clocks.notWritten'),
       no_reader: t('clocks.noReader'),
       several_readers: t('clocks.severalReaders'),
-      dst_gap: t('clocks.dstGap'),
     })[code];
 
   /** A check or set: its entry, or an error code (see AutoDeps). */
-  async function send(action: 'check' | 'set'): Promise<StationClockEntry | string> {
+  async function send(
+    action: 'check' | 'set',
+    expectSerial?: number
+  ): Promise<StationClockEntry | string> {
     try {
-      const { reader_mode_unknown, ...answer } = await postStationClock(competitionId, action);
+      const { reader_mode_unknown, ...answer } = await postStationClock(
+        competitionId,
+        action,
+        expectSerial
+      );
       const entry = answer as StationClockEntry;
       readerMode = reader_mode_unknown;
       entries = [...entries, entry];
@@ -102,11 +120,10 @@
       const code = errorCode(err);
       const body = (err as { body?: ErrorBody } | null)?.body;
       last = null;
-      if (code === 'station_asleep' && auto) error = null; // the note says what to do
+      if (NOTHING_WRITTEN.has(code) && auto) error = null; // the note says what to do
       else if (body?.error === 'log_failed' && body.entry) {
         error = t('clocks.logFailed', { code: body.entry.station_code });
-      } else if (body?.error === 'clock_failed' && action === 'set') error = t('clocks.setFailed');
-      else error = known(body?.error ?? '') ?? userMessage(err);
+      } else error = known(body?.error ?? '') ?? userMessage(err);
       return code;
     }
   }
@@ -137,12 +154,12 @@
     auto = looping = true;
     ended = error = note = null;
     const end = await autoSet({
-      set: () => send('set'),
+      set: (expectSerial) => send('set', expectSerial),
       probe: async () => {
         try {
-          const { reader_mode_unknown, station_code } = await probeStationClock(competitionId);
+          const { reader_mode_unknown, serial_number } = await probeStationClock(competitionId);
           readerMode = reader_mode_unknown;
-          return reader_mode_unknown ? 'reader_mode' : station_code;
+          return reader_mode_unknown ? 'reader_mode' : serial_number;
         } catch (err) {
           return errorCode(err);
         }
@@ -229,7 +246,7 @@
       <div class="box info" data-testid="clocks-auto">
         <strong>{t('clocks.autoOn')}</strong>
         {#if note?.kind === 'swap'}
-          {t('clocks.autoSwap', { code: note.code })}
+          {t('clocks.autoSwap', { unit: unitName(note.entry.station_code, note.entry.mode) })}
         {:else if note?.kind === 'adjust'}
           {t('clocks.autoAdjust')}
         {:else}
@@ -250,10 +267,21 @@
     {:else if last !== null}
       {@const state = stateOf(last)}
       <div class="box {state === 'agrees' ? 'ok' : 'warn'}" data-testid="clocks-result">
-        <strong>{t('clocks.control', { code: last.station_code })}</strong>
-        {#if last.event_type === 'station_clock_set' && last.outcome === 'unknown'}
-          {t('clocks.unknown')}
-          {#if last.offset_ms !== null}{t('clocks.readBack', { offset: offset(last.offset_ms) })}{/if}
+        <strong>
+          {unitName(last.station_code, last.mode)}{#if last.serial_number != null},
+            {t('clocks.serial', { serial: last.serial_number })}{/if}:
+        </strong>
+        {#if last.event_type === 'station_clock_set' && last.outcome !== 'set'}
+          {#if last.outcome === 'unverified'}
+            {t('clocks.unverified')}
+          {:else if last.station_code === null}
+            {t('clocks.swapped')}
+          {:else}
+            {t('clocks.unknown')}
+            {#if last.offset_ms !== null}{t('clocks.readBack', {
+                offset: offset(last.offset_ms),
+              })}{/if}
+          {/if}
         {:else}
           {#if last.event_type === 'station_clock_set'}
             {t('clocks.wasSet', { before: offset(last.offset_before_ms) })}
@@ -295,9 +323,14 @@
           </tr>
         </thead>
         <tbody>
-          {#each rows as row (row.code)}
+          {#each rows as row (row.key)}
             <tr data-testid="clocks-row" class:ok={row.state === 'agrees'}>
-              <td class="num">{row.code}</td>
+              <td class="num">
+                {roleOf(row.mode) === 'control' ? row.code : unitName(row.code, row.mode)}
+                {#if row.serial !== null}
+                  <span class="unit">{t('clocks.serial', { serial: row.serial })}</span>
+                {/if}
+              </td>
               <td class="num">
                 {row.set ? formatClockTime(row.set.at_ms, row.set.clock_offset_min) : '—'}
               </td>
@@ -392,5 +425,9 @@
   }
   .num {
     font-variant-numeric: tabular-nums;
+  }
+  .unit {
+    display: block;
+    color: var(--fg-muted);
   }
 </style>
