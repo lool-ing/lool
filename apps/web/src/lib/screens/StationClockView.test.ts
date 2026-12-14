@@ -279,4 +279,42 @@ describe('StationClockView', () => {
     expect(progress()).toContain('Omgången startade i dag');
     expect(row()).toContain('tidigare, i dag');
   });
+
+  it("ages readings by the edge's clock, not this browser's", async () => {
+    const at = Date.now() - 60_000; // a minute ago here, three days ago on the edge
+    const set = {
+      event_type: 'station_clock_set',
+      station_code: 31,
+      serial_number: 7,
+      mode: 0x32,
+      offset_before_ms: 4_000,
+      offset_ms: 10,
+      uncertainty_ms: 40,
+      outcome: 'set',
+      clock_offset_min: 60,
+      at_ms: at,
+    };
+    const list = {
+      entries: [set],
+      clock_offset_min: 60,
+      course_controls: [31],
+      now_ms: Date.now() + 3 * 86_400_000,
+    };
+    global.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify(list), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+    ) as unknown as typeof fetch;
+    component = mount(StationClockView, { target: document.body, props: { competitionId: 'c1' } });
+    for (let i = 0; i < 6; i++) {
+      await Promise.resolve();
+      await tick();
+    }
+    flushSync();
+    expect(document.querySelector('[data-testid="clocks-row"]')!.textContent).toContain(
+      'dags att ställa'
+    );
+  });
 });

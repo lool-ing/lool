@@ -22,7 +22,7 @@ export interface ClockRow {
   /** The latest reading against the competition clock as it is now. */
   offset_ms: number | null;
   /** 'todo': on a course, not read yet; 'earlier': read or set only before
-   * the latest round; 'due': agrees, but set more than SET_DUE_MS ago. */
+   * the latest round; 'due': read agreeing, but more than DUE_MS ago. */
   state: ClockState | 'todo' | 'earlier' | 'due';
   /** The latest entry's place in the log (-1: none). */
   order: number;
@@ -30,8 +30,9 @@ export interface ClockRow {
   at_ms: number;
 }
 
-/** A clock set longer ago than this is due to be set again: clocks drift. */
-export const SET_DUE_MS = 24 * 3_600_000;
+/** A clock last read agreeing (set or checked) longer ago than this is due
+ * to be set again: clocks drift. */
+export const DUE_MS = 24 * 3_600_000;
 
 export type Role = 'control' | 'start' | 'finish' | 'clear' | 'check' | 'readout' | 'unit';
 
@@ -61,8 +62,8 @@ export function stateOf(e: StationClockEntry, offsetMs = e.offset_ms): ClockStat
 
 /** Entries oldest first → one row per unit, by code, the courses' codes no
  * control was read with listed too. A row whose latest entry comes before
- * the latest round is 'earlier'; one set more than SET_DUE_MS before
- * `nowMs` (when given) is 'due' rather than agreeing. An entry with neither code nor serial
+ * the latest round is 'earlier'; one whose agreeing reading is more than
+ * DUE_MS before `nowMs` (when given) is 'due'. An entry with neither code nor serial
  * number is a row of its own; one that names another unit laid on meanwhile
  * leaves that unit unknown too. Each reading is moved onto the competition
  * clock as it is now (`clockOffsetMin`), which may have changed since. */
@@ -123,12 +124,8 @@ export function clockRows(
   }
   for (const r of rows.values()) {
     if (r.order < round) r.state = 'earlier';
-    else if (
-      r.state === 'agrees' &&
-      r.set &&
-      nowMs !== undefined &&
-      nowMs - r.set.at_ms > SET_DUE_MS
-    ) {
+    // 'agrees' comes from the latest entry, so at_ms is that reading's time.
+    else if (r.state === 'agrees' && nowMs !== undefined && nowMs - r.at_ms > DUE_MS) {
       r.state = 'due';
     }
   }

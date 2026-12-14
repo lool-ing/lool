@@ -1923,6 +1923,8 @@ export function listStationClocks(competitionId: string): Promise<{
   clock_offset_min: number;
   /** The codes on the competition's courses, each once, in order. */
   course_controls: number[];
+  /** The edge's clock as it answered: entries are timed by it. */
+  now_ms?: number;
 }> {
   return apiFetch(`/api/competitions/${encodeURIComponent(competitionId)}/station-clock`);
 }
