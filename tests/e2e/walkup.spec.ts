@@ -46,12 +46,8 @@ import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { mockAlternatives } from './helpers/walkup.ts';
 
-// The server refuses a card in use; the other conflicts and the failed
-// holder fetch are provoked.
-test.use({
-  expectedErrors:
-    /^POST \S+\/api\/competitors → 409$|^GET \S+\/api\/competitions\/[^/]+\/competitors\/[^/]+ → 500$/,
-});
+// The server refuses a card in use.
+test.use({ expectedErrors: /^POST \S+\/api\/competitors → 409$/ });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COURSEDATA_FIXTURE = path.resolve(

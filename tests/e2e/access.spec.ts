@@ -7,9 +7,6 @@
 import { test, expect } from './helpers/test.ts';
 import { ACCESS_COMPS, mockCompetitions } from './helpers/access.ts';
 
-// The failures these tests provoke: the list load and a wrong code.
-test.use({ expectedErrors: /^GET \S+\/api\/competitions → 503$|^POST \S+\/access → 401$/ });
-
 test('a failed load is not a failed login, and retry fills the select @phone', async ({ page }) => {
   let calls = 0;
   await page.route('**/api/competitions', (route) => {

@@ -9,9 +9,6 @@ import { seedCompetition, simulateRead } from './helpers/seed.ts';
 import { prepareReadoutFrame } from './helpers/readout.ts';
 import { mockMissingStarts, mockMissingStartsLoadError } from './helpers/missing-starts.ts';
 
-// The failed missing-starts load this spec provokes.
-test.use({ expectedErrors: /^GET \S+\/missing-starts → 500$/ });
-
 const ANNA = 7_524_126;
 const CIA = 1_083_339;
 const CODES = [31, 32, 33, 34];

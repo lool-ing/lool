@@ -20,11 +20,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 
-// The failed check this spec provokes.
-test.use({
-  expectedErrors: /^GET \S+\/export\/preview\S* → 500$|^console\.error: ApiError: Serverfel\b/,
-});
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COURSEDATA_FIXTURE = path.resolve(
   __dirname,

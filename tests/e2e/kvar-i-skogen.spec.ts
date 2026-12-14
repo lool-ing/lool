@@ -7,11 +7,6 @@ import { test, expect } from './helpers/test.ts';
 import { seedCompetition } from './helpers/seed.ts';
 import { ANNA, CIA, UPDATED, fetchSnapshot, snap } from './helpers/kvar.ts';
 
-// The failed and sleeping check unit these tests provoke.
-test.use({
-  expectedErrors: /^POST \S+\/checkunit\/snapshot → 50[03]$|^console\.error: ApiError: Serverfel\b/,
-});
-
 test.describe.configure({ mode: 'serial' });
 
 let id = '';

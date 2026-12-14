@@ -101,13 +101,14 @@ flock /tmp/lool-e2e.lock pnpm exec playwright test --project=phone
   ties up the machine (a full run is `--workers=2`, at most).
 - The shared fixture (`tests/e2e/helpers/test.ts`) fails a test on a
   `console.error`, an uncaught page error, or a request to the app's own
-  origin that fails or answers 4xx/5xx. Import `test` and `expect` from
-  it, not from `@playwright/test`. A spec that provokes an error on purpose
-  names it in one RegExp:
-  `test.use({ expectedErrors: /^GET \S+\/api\/competitions → 503$/ })`.
-  Many screens also log a handled API error (`console.error`), so a mocked
-  failure often needs that line too. Noise every test may make is the
-  commented list at the top of the fixture.
+  origin that fails or that the app answers with 4xx/5xx. Import `test`
+  and `expect` from it, not from `@playwright/test`. A failure the test
+  mocks itself (`route.fulfill`) does not count, nor does the console line
+  a screen logs for an API error it handles; the request itself is judged.
+  A spec that provokes a real refusal on purpose names it in one RegExp:
+  `test.use({ expectedErrors: /^POST \S+\/api\/competitors → 409$/ })`.
+  Noise every test may make is the commented list at the top of the
+  fixture.
 
 ## Per pull request and per release
 

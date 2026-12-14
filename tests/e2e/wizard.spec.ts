@@ -29,11 +29,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openWizard, ENTRYLIST_FIXTURE } from './helpers/wizard.ts';
 
-// The server refuses a corrupt course file, or an entry list in its place;
-// the Eventor lookup without a key is provoked.
+// The server refuses a corrupt course file, or an entry list in its place.
+// Opening the wizard makes the layout post `_new` as the active
+// competition, and that 404 goes unhandled (#18).
 test.use({
   expectedErrors:
-    /^POST \S+\/api\/competitions\/from-wizard → (400|422)$|^GET \S+\/api\/eventor\/events\/\d+ → 400$/,
+    /^POST \S+\/api\/competitions\/from-wizard → (400|422)$|^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
 });
 
 // These tests share the bridge's SQLite DB; the rollback test

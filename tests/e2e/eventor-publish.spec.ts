@@ -7,11 +7,6 @@
 import { test, expect } from './helpers/test.ts';
 import { seedCompetition } from './helpers/seed.ts';
 
-// The failed publish this spec provokes.
-test.use({
-  expectedErrors: /^POST \S+\/eventor\/push-\w+ → 502$|^console\.error: ApiError: upstream\b/,
-});
-
 test('last published survives a reload', async ({ page, request }) => {
   const { competitionId: id } = await seedCompetition(request, { controls: 3 });
   await page.route('**/eventor/push-results', (r) =>

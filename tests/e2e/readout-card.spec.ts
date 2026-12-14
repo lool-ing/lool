@@ -8,12 +8,6 @@
 import { test, expect, type Page } from './helpers/test.ts';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
 
-// The failed prints and status saves these tests provoke.
-test.use({
-  expectedErrors:
-    /^POST \S+\/print-receipt → 503$|^POST \S+\/status → 500$|^console\.error: ApiError: disk_full\b/,
-});
-
 const ANNA = 7_524_126;
 const CIA = 1_083_339;
 const PRINT = '**/api/competitions/*/print-receipt';

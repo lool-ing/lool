@@ -9,12 +9,6 @@ import { test, expect, type APIRequestContext, type Page } from './helpers/test.
 import { BASE } from './helpers/seed.ts';
 import { openInfo } from './helpers/info.ts';
 
-// The failed saves and the failed void these tests provoke.
-test.use({
-  expectedErrors:
-    /^(PATCH|PUT|POST) \S+ → 500$|^console\.error: (save|void) failed: ApiError: boom\b/,
-});
-
 async function competition(request: APIRequestContext, id: string) {
   const res = await request.get(`${BASE}/api/competitions/${id}`);
   return ((await res.json()) as { competition: Record<string, unknown> }).competition;
