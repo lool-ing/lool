@@ -15,9 +15,13 @@
 //                                                   (set this run) names it
 //                                                   and its clock no longer
 //                                                   agrees
-//   GET  /api/competitions/:id/station-clock        every check and set, the
-//                                                   competition clock now and
-//                                                   the codes on the courses
+//   POST /api/competitions/:id/station-clock/round  start a new round: what
+//                                                   came before is shown as
+//                                                   earlier, nothing deleted
+//   GET  /api/competitions/:id/station-clock        every check, set and
+//                                                   round, the competition
+//                                                   clock now and the codes on
+//                                                   the courses
 //
 // Each check and set is an event (station_clock_checked / station_clock_set,
 // ADR-0003), so it is evidence afterwards. The station keeps the competition
@@ -65,7 +69,11 @@ import { insertEvent } from '../si/eventInserter.ts';
 import { clockReading } from '@lool-ing/shared-types';
 import { competitionClockOffsetMin } from '../time/competitionClock.ts';
 
-const TYPES = ['station_clock_checked', 'station_clock_set'] as const;
+const TYPES = [
+  'station_clock_checked',
+  'station_clock_set',
+  'station_clock_round_started',
+] as const;
 
 /** A serial number: four bytes. */
 /** More than this between this computer's clock and a monotonic one over a
@@ -348,4 +356,21 @@ export default async function registerStationClockRoutes(app: FastifyInstance): 
       });
     });
   }
+
+  app.post<{ Params: { id: string } }>(
+    '/api/competitions/:id/station-clock/round',
+    async (req, reply) => {
+      const { id } = req.params;
+      if (clockOffsetOf(id) === undefined) {
+        return reply.code(404).send({ error: 'competition_not_found' });
+      }
+      const payload = { event_type: 'station_clock_round_started' as const };
+      const at = Date.now();
+      insertEvent(app.loolDb, app.loolNodeId, payload.event_type, at, payload, id, {
+        source: 'screen',
+        actor: req.loolActor,
+      });
+      return { ...payload, at_ms: at };
+    }
+  );
 }

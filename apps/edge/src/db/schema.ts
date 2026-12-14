@@ -407,6 +407,12 @@ export type EventPayload =
       clock_offset_min: number;
     }
   | {
+      // A new round of setting control clocks (routes/stationClock.ts): the
+      // screen shows each check and set before it as earlier. No projection
+      // effect.
+      event_type: 'station_clock_round_started';
+    }
+  | {
       // Evidence hold on the competition's personal data (ADR-0006),
       // PUT /api/competitions/:id/retention-hold. Released by hand.
       event_type: 'retention_hold_set';
