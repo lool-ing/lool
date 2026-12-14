@@ -66,13 +66,15 @@ const REGISTRATION_MAY: Array<[RegExp, string[]]> = [
 type Role = 'no code' | 'code for another competition' | 'registration code';
 
 /** What the edge's gate answers a role, in its order; undefined: it may.
- * A code is a registration code for competition `codeFor`. */
+ * `target` is the competition the request is for, as gatedCompetitionId in
+ * server.ts finds it; a code is a registration code for `codeFor`. */
 function refusal(
   role: Role,
   codeFor: string,
   method: string,
   pathname: string,
-  body: unknown
+  target: string | undefined,
+  body: object | null
 ): string | undefined {
   const read = method === 'GET' || method === 'HEAD';
   if (read && PUBLIC_READS.some((r) => r.test(pathname))) return undefined;
@@ -80,28 +82,51 @@ function refusal(
   // Helper codes are made on the operator machine only (event-codes.ts).
   if (/^\/api\/competitions\/[^/]+\/event-codes/.test(pathname))
     return role === 'no code' && read ? 'event_code_required' : 'localhost_required';
-  const competition = /^\/api\/competitions\/([^/]+)/.exec(pathname)?.[1];
-  const scoped = competition !== undefined || /^\/api\/competitors(\/|$)/.test(pathname);
-  // A write with no competition of its own goes on to its route.
-  if (!read && !scoped) return undefined;
+  // A write for no competition goes on to its route, which answers it.
+  if (!read && target === undefined) return undefined;
   if (role === 'no code') return 'event_code_required';
-  if (role === 'code for another competition' ? scoped : competition && competition !== codeFor)
-    return 'cookie_competition_mismatch';
-  if (read || role === 'code for another competition') return undefined;
+  if (target !== undefined && target !== codeFor) return 'cookie_competition_mismatch';
+  if (read) return undefined;
   const may = REGISTRATION_MAY.find(([r]) => r.test(`${method} ${pathname}`));
-  const fields = body !== null && typeof body === 'object' ? Object.keys(body) : [];
+  const fields = Object.keys(body ?? {});
   return may && !may[1].some((f) => fields.includes(f)) ? undefined : 'secretariat_required';
 }
 
-/** Answer /api and the readout channel as the edge answers `role`; a
- * registration code is for competition `codeFor`. */
-async function play(page: Page, role: Role, codeFor = ''): Promise<void> {
+/** The competition a request is for: its path, a new entry's body, or the
+ * competitor's row (here: whether the test's competition `id` lists it). */
+async function targetOf(
+  page: Page,
+  id: string,
+  pathname: string,
+  body: { competition_id?: unknown } | null
+): Promise<string | undefined> {
+  const inPath = /^\/api\/competitions\/([^/]+)/.exec(pathname)?.[1];
+  if (inPath !== undefined) return inPath;
+  if (pathname === '/api/competitors')
+    return typeof body?.competition_id === 'string' ? body.competition_id : undefined;
+  const competitor = /^\/api\/competitors\/([^/]+)/.exec(pathname)?.[1];
+  if (competitor === undefined) return undefined;
+  const res = await page.request.get(`${BASE}/api/competitions/${id}/competitors`);
+  const { competitors } = res.ok()
+    ? ((await res.json()) as { competitors: Array<{ id: string }> })
+    : { competitors: [] };
+  return competitors.some((c) => c.id === competitor) ? id : 'elsewhere';
+}
+
+/** Answer /api and the readout channel as the edge answers `role`. */
+async function play(page: Page, role: Role, id: string): Promise<void> {
+  // The code's competition: another one's code reads none of `id`.
+  const codeFor = role === 'code for another competition' ? `not ${id}` : id;
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
     async (route) => {
       const req = route.request();
       const { pathname } = new URL(req.url());
-      const error = refusal(role, codeFor, req.method(), pathname, req.postDataJSON());
+      // Imports send multipart; only a JSON body has fields the gate reads.
+      const json = req.headers()['content-type']?.includes('application/json');
+      const body = json ? (req.postDataJSON() as object | null) : null;
+      const target = await targetOf(page, id, pathname, body);
+      const error = refusal(role, codeFor, req.method(), pathname, target, body);
       if (error) return route.fulfill({ status: 403, json: { error } });
       // The home screen offers a delete to the operator machine alone.
       if (req.method() !== 'GET' || pathname !== '/api/competitions') return route.continue();
@@ -118,7 +143,7 @@ async function play(page: Page, role: Role, codeFor = ''): Promise<void> {
   await page.routeWebSocket(/\/ws$/, (ws) => {
     const server = ws.connectToServer();
     const refuse = (c: string): boolean => {
-      if (!c.startsWith('readout:') || (role === 'registration code' && c === `readout:${codeFor}`))
+      if (!c.startsWith('readout:') || (role !== 'no code' && c === `readout:${codeFor}`))
         return false;
       ws.send(
         JSON.stringify({ type: 'error', channel: c, payload: { error: 'event_code_required' } })
@@ -197,6 +222,22 @@ const KNOWN: Record<string, string> = {
 
 /** Screens a helper uses on a phone, also run at phone width. */
 const PHONE = ['/access', '/competition/[id]/registration'];
+
+test('the played gate binds a code to its competition and role', () => {
+  const reg = (method: string, path: string, target: string | undefined, body: object | null) =>
+    refusal('registration code', 'A', method, path, target, body);
+  expect(reg('POST', '/api/competitors', 'B', {})).toBe('cookie_competition_mismatch');
+  expect(reg('PATCH', '/api/competitors/x/profile', 'B', {})).toBe('cookie_competition_mismatch');
+  expect(reg('POST', '/api/competitors', 'A', {})).toBeUndefined();
+  expect(reg('POST', '/api/competitors', 'A', { lose_result: true })).toBe('secretariat_required');
+  expect(reg('POST', '/api/competitions/A/import', 'A', null)).toBe('secretariat_required');
+  expect(reg('GET', '/api/settings/integrations', undefined, null)).toBe('operator_only');
+  expect(reg('POST', '/api/competitors', undefined, {})).toBeUndefined();
+  expect(refusal('no code', 'A', 'GET', '/api/competitions/A/results', 'A', null)).toBeUndefined();
+  expect(refusal('no code', 'A', 'GET', '/api/competitions/A/runners', 'A', null)).toBe(
+    'event_code_required'
+  );
+});
 
 test('every screen is in the table', () => {
   const onDisk = readdirSync(ROUTES_DIR, { recursive: true, encoding: 'utf8' })
