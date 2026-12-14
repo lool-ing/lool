@@ -41,6 +41,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${TEST_WEB_PORT}`,
     trace: 'on-first-retry',
+    // CI keeps the end of every test to look at (VERIFICATION.md).
+    screenshot: process.env['CI'] ? 'on' : 'off',
   },
   // Widths per area: VERIFICATION.md. desktop stays first: global-setup
   // reads its baseURL.
