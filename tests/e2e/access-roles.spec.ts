@@ -14,7 +14,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from './helpers/test.ts';
-import { BASE } from './helpers/seed.ts';
+import { BASE, seedCompetition } from './helpers/seed.ts';
 
 const ROUTES_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -38,8 +38,9 @@ const PUBLIC_READS = [
   '/api/maskot',
 ].map((r) => new RegExp(`^${r.replaceAll(':id', '[^/]+')}$`));
 
-/** A copy of OPERATOR_ONLY_WRITES in apps/edge/src/server.ts. */
-const OPERATOR_ONLY_WRITES = [
+/** What only the operator machine may do, whatever the method or code: a
+ * copy of OPERATOR_ONLY_WRITES and the rules beside it in server.ts. */
+const OPERATOR_ONLY = [
   '/api/settings/integrations',
   '/api/settings/meos',
   '/api/sessions/active-competition',
@@ -47,39 +48,60 @@ const OPERATOR_ONLY_WRITES = [
   '/api/competitions',
   '/api/competitions/from-wizard',
   '/api/eventor/refresh',
-];
+].map((r) => new RegExp(`^[A-Z]+ ${r}$`));
+OPERATOR_ONLY.push(/^DELETE \/api\/competitions\/[^/]+$/, /^[A-Z]+ \/api\/__(dev|admin)\//);
 
-type Role = 'no code' | 'code for another competition' | 'helper code';
+/** What a registration code may write: a copy of REGISTRATION_MAY in
+ * apps/edge/src/auth/capabilities.ts (its secretariat-only fields left out). */
+const REGISTRATION_MAY = [
+  'POST /api/competitors',
+  'PATCH /api/competitors/:id',
+  'PATCH /api/competitors/:id/profile',
+  'POST /api/competitions/:id/card-binds/undo',
+  'PATCH /api/competitions/:id/hired-cards/:id',
+  'PATCH /api/competitions/:id/hired-cards/:id/return',
+  'POST /api/competitions/:id/print-receipt',
+].map((r) => new RegExp(`^${r.replaceAll(':id', '[^/]+')}$`));
 
-/** What the edge answers a role that may not make a request; undefined: it may. */
+type Role = 'no code' | 'code for another competition' | 'registration code';
+
+/** What the edge's gate answers a role, in its order; undefined: it may. */
 function refusal(role: Role, method: string, pathname: string): string | undefined {
   const read = method === 'GET' || method === 'HEAD';
   if (read && PUBLIC_READS.some((r) => r.test(pathname))) return undefined;
-  // The operator machine only, whatever the code (server.ts, settings.ts,
-  // event-codes.ts).
-  if (!read && OPERATOR_ONLY_WRITES.includes(pathname)) return 'operator_only';
-  if (pathname === '/api/settings/meos') return 'operator_only';
-  if (/^\/api\/competitions\/[^/]+\/event-codes/.test(pathname)) return 'localhost_required';
+  if (OPERATOR_ONLY.some((r) => r.test(`${method} ${pathname}`))) return 'operator_only';
+  // Helper codes are made on the operator machine only (event-codes.ts).
+  if (/^\/api\/competitions\/[^/]+\/event-codes/.test(pathname))
+    return role === 'no code' && read ? 'event_code_required' : 'localhost_required';
   if (role === 'no code') return 'event_code_required';
-  if (
-    role === 'code for another competition' &&
-    /^\/api\/competit(ions\/[^/]+|ors)\//.test(pathname)
-  )
-    return 'cookie_competition_mismatch';
+  if (role === 'code for another competition')
+    return /^\/api\/competit(ions\/[^/]+|ors)(\/|$)/.test(pathname)
+      ? 'cookie_competition_mismatch'
+      : undefined;
+  if (!read && !REGISTRATION_MAY.some((r) => r.test(`${method} ${pathname}`)))
+    return 'secretariat_required';
   return undefined;
 }
 
 async function play(page: Page, role: Role): Promise<void> {
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
-    (route) => {
+    async (route) => {
       const req = route.request();
-      const error = refusal(role, req.method(), new URL(req.url()).pathname);
-      return error ? route.fulfill({ status: 403, json: { error } }) : route.continue();
+      const { pathname } = new URL(req.url());
+      const error = refusal(role, req.method(), pathname);
+      if (error) return route.fulfill({ status: 403, json: { error } });
+      // Answers the edge words for the operator machine alone.
+      if (req.method() !== 'GET' || pathname !== '/api/competitions') return route.continue();
+      const res = await route.fetch();
+      const { competitions } = (await res.json()) as { competitions: object[] };
+      return route.fulfill({
+        json: { competitions: competitions.map((c) => ({ ...c, deletable: false })) },
+      });
     }
   );
   // The readout channel needs a code for this competition (ws/index.ts).
-  if (role === 'helper code') return;
+  if (role === 'registration code') return;
   await page.routeWebSocket(/\/ws$/, (ws) => {
     const server = ws.connectToServer();
     const refuse = (c: string): boolean => {
@@ -115,7 +137,7 @@ const SCREENS: Record<string, Partial<Record<Role, Outcome>>> = {
   '/': PUBLIC,
   '/access': PUBLIC,
   // A helper may open the settings; only the operator machine may change them.
-  '/installningar': { 'no code': 'login', 'helper code': 'open' },
+  '/installningar': { 'no code': 'login', 'registration code': 'open' },
   '/competition/[id]': STAFF,
   '/competition/[id]/eventor-publish': STAFF,
   '/competition/[id]/export': STAFF,
@@ -140,6 +162,7 @@ const SCREENS: Record<string, Partial<Record<Role, Outcome>>> = {
 
 /** Cells that fail today, with the issue that fixes them. */
 const KNOWN: Record<string, string> = {
+  '/installningar registration code': '#22',
   '/competition/[id]/eventor-publish no code': '#20',
   '/competition/[id]/eventor-publish code for another competition': '#20',
   ...Object.fromEntries(
@@ -170,12 +193,11 @@ test('every screen is in the table', () => {
 });
 
 test.describe('a role that may not use a screen', () => {
-  // The refusals played here, the console lines the screens log for them,
-  // and the layout's unhandled active-competition sync (#18).
-  test.use({
-    expectedErrors:
-      / → 403$|^console\.error: .*ApiError: \w+_(required|mismatch|only)\b|^pageerror: operator_only$/,
-  });
+  // A helper device's layout posts the active competition, which only the
+  // operator machine may, and the refusal goes unhandled (#18).
+  test.use({ expectedErrors: /^pageerror: operator_only$/ });
+  // The competition list rewrite may still be fetching when a test ends.
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
   let id = '';
   test.beforeAll(async ({ request }) => {
@@ -202,6 +224,7 @@ test.describe('a role that may not use a screen', () => {
         } else {
           await page.waitForLoadState('networkidle');
           expect(new URL(page.url()).pathname).toBe(new URL(url, BASE).pathname);
+          await expect(page.getByRole('alert')).toHaveCount(0);
         }
         await expect(page.getByTestId('error-page')).toHaveCount(0);
         await expect(page.getByText(/Något gick fel|\w+_(required|mismatch|only)\b/)).toHaveCount(
@@ -210,4 +233,20 @@ test.describe('a role that may not use a screen', () => {
       });
     }
   }
+
+  test('a registration code registers a walk-up on the desk @phone', async ({ page, request }) => {
+    const { competitionId: cid } = await seedCompetition(request, { controls: 3 });
+    await play(page, 'registration code');
+    await page.goto(`/competition/${cid}/registration`);
+    await page.getByTestId('reg-manual-input').fill('7500322');
+    await page.getByTestId('reg-manual-form').getByRole('button', { name: 'Lägg till' }).click();
+    await page.getByRole('button', { name: /direktanmälan/ }).click();
+    await page.getByTestId('walkup-name').fill('Provlöpare Fyra');
+    await page.getByTestId('walkup-class').selectOption({ index: 1 });
+    await page.getByTestId('walkup-consent').check();
+    await page.getByTestId('walkup-save').click();
+    await expect(page.getByTestId('reg-toast')).toContainText('Provlöpare Fyra anmäld i');
+    const res = await request.get(`${BASE}/api/competitions/${cid}/competitors`);
+    expect(JSON.stringify(await res.json())).toContain('Provlöpare Fyra');
+  });
 });
