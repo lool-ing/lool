@@ -1654,5 +1654,6 @@
   "clocks.readFailed": "The read failed or was too uncertain. Read the clock again.",
   "clocks.noSerial": "The answer has no serial number for the unit, so LooL cannot tell units apart. Reload the page.",
   "clocks.unreadable": "The control answers, but its clock could not be read: perhaps it was never set, or this computer disturbed the read. Read again, or set it with Start.",
-  "clocks.doneChanged": "{{unit}} was just set but no longer answers with the right time. Read it with Read clock before going on."
+  "clocks.doneChanged": "{{unit}} was just set but no longer answers with the right time. Read it with Read clock before going on.",
+  "clocks.autoRecheck": "{{unit}} is set, but the read was unsure. Reading again…"
 }

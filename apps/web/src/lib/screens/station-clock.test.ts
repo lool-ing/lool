@@ -307,15 +307,24 @@ describe('autoSet', () => {
     expect(rd.done).toEqual([31]);
   });
 
-  it.each([
-    ['gives no reading', (r: Reader) => (r.unread = true)],
-    ['is off', (r: Reader) => (r.on!.off = 3_600_000)],
-  ])('a done unit whose clock then %s ends it: a read decides, not a write', async (_, spoil) => {
-    const rd = reader((n, r) => n === 1 && spoil(r));
+  it('a done unit whose clock then is off ends it: a read decides, not a write', async () => {
+    const rd = reader((n, r) => n === 1 && (r.on!.off = 3_600_000));
     rd.r.on = unit31();
     const end = await autoSet(rd.deps);
     expect(end).toMatchObject({ error: 'done_changed', entry: { station_code: 31 } });
     expect(writes(rd.calls)).toEqual(['set 1']);
+  });
+
+  it('a done unit read unsure or not at all is read again, not taken as done', async () => {
+    const rd = reader((n, r) => {
+      if (n === 1) r.unread = true;
+      if (n === 2) r.unread = false;
+      if (n === 3) rd.stop();
+    });
+    rd.r.on = unit31();
+    await autoSet(rd.deps);
+    expect(writes(rd.calls)).toEqual(['set 1']);
+    expect(rd.notes.map((n) => n.kind)).toEqual(['swap', 'recheck', 'swap']);
   });
 
   it('a set answered without the serial number it was for stops it, without a beep', async () => {

@@ -113,4 +113,60 @@ describe('StationClockView', () => {
     expect(gets).toBe(2);
     expect(posts).toHaveLength(0);
   });
+
+  it('a done unit that then reads off is read and recorded: its row and the count follow', async () => {
+    const base = { station_code: 31, serial_number: 7, mode: 0x32, uncertainty_ms: 40 };
+    const set = {
+      ...base,
+      event_type: 'station_clock_set',
+      offset_before_ms: 4_000,
+      offset_ms: 10,
+      outcome: 'set',
+      clock_offset_min: 60,
+      at_ms: Date.UTC(2026, 11, 13, 9, 0),
+      reader_mode_unknown: false,
+    };
+    const off = 3_600_000;
+    const check = {
+      ...base,
+      event_type: 'station_clock_checked',
+      offset_ms: off,
+      clock_offset_min: 60,
+    };
+    let probes = 0;
+    global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const body =
+        init?.method !== 'POST'
+          ? { entries: [], clock_offset_min: 60, course_controls: [31] }
+          : url.endsWith('/probe')
+            ? { ...base, offset_ms: probes++ === 0 ? 4_000 : off, clock_offset_min: 60 }
+            : url.endsWith('/set')
+              ? set
+              : { ...check, at_ms: set.at_ms + 2_000, reader_mode_unknown: false };
+      return new Response(JSON.stringify({ reader_mode_unknown: false, ...body }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+    component = mount(StationClockView, { target: document.body, props: { competitionId: 'c1' } });
+    for (let i = 0; i < 6; i++) {
+      await Promise.resolve();
+      await tick();
+    }
+    document.querySelector<HTMLElement>('[data-testid="clocks-start"]')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 1_300)); // one pause between probes
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+      await tick();
+    }
+    flushSync();
+    const calls = vi.mocked(global.fetch).mock.calls.map(([url]) => String(url).split('/').pop());
+    expect(calls.filter((c) => c === 'set')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'check')).toHaveLength(1);
+    expect(document.querySelector('[data-testid="clocks-row"]')!.textContent).toContain('går fel');
+    expect(document.querySelector('[data-testid="clocks-progress"]')!.textContent).toContain(
+      '0 av 1'
+    );
+  });
 });
