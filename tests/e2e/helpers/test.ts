@@ -52,10 +52,13 @@ export const test = base.extend<{ expectedErrors: RegExp | undefined; failOnErro
       context.on('response', (r) => {
         if (!own(r.url()) || r.status() < 400) return;
         answers.push(
-          r.serverAddr().then((addr) => {
-            // No server address: the test's own route.fulfill answered.
-            if (addr) note(`${r.request().method()} ${r.url()} → ${r.status()}`);
-          })
+          r
+            .serverAddr()
+            .catch(() => 'page closed')
+            .then((addr) => {
+              // No server address: the test's own route.fulfill answered.
+              if (addr) note(`${r.request().method()} ${r.url()} → ${r.status()}`);
+            })
         );
       });
       await use();
