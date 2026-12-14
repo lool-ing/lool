@@ -61,7 +61,7 @@
   },
   "devDependencies": {
     "@lool-ing/shared-types": "workspace:*",
-    "@lool-ing/sportident": "0.3.0",
+    "@lool-ing/sportident": "0.4.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
