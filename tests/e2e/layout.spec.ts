@@ -262,14 +262,21 @@ test('lottning shows a failed reload after a draw, even scrolled down', async ({
   await page.goto(`/competition/${competitionId}/lottning`);
   await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
   await expect(page.getByTestId('lottning-draw-btn')).toBeEnabled({ timeout: 20_000 });
+  // A numbered class: a redraw renumbers it, and that fails too.
+  await page.getByTestId('lottning-draw-btn').click();
+  await page.getByText('Fler val').click();
+  await page.getByTestId('lottning-bib-base').fill('101');
+  await page.getByTestId('lottning-bibs-assign').click();
+  await expect(page.getByTestId('lottning-bib')).toHaveText(['101', '102']);
   await page.route('**/lottning/*', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({ status: 500, body: '{}' })
       : route.continue()
   );
+  await page.route('**/bibs', (route) => route.fulfill({ status: 500, body: '{}' }));
   await page.locator('.content').evaluate((c) => (c.scrollTop = c.scrollHeight));
   await page.getByTestId('lottning-draw-btn').click();
-  await expect(page.locator('.load-error')).toBeInViewport();
+  await expect(page.locator('.load-error').getByRole('button')).toBeInViewport({ ratio: 1 });
 });
 
 test('lottning refusal is not followed when the user scrolled while it was on its way', async ({

@@ -892,15 +892,17 @@
   // panel loads or the button row grows, until the user does something else.
   let follow = false;
   let drawTries = $state(0);
+  // A failed reload comes before an error: its retry is what brings Lotta back.
+  const problemEl = (): Element | null | undefined =>
+    refusalEl ?? (loadError ? viewEl?.querySelector('.load-error') : null) ?? errorEl;
   async function showProblem(): Promise<void> {
     await tick();
-    const reload = loadError ? viewEl?.querySelector('.load-error') : null;
-    (refusalEl ?? errorEl ?? reload)?.scrollIntoView({ block: 'nearest' });
+    problemEl()?.scrollIntoView({ block: 'nearest' });
   }
   $effect(() => {
     void refusalH;
     void barH;
-    if (follow) (refusalEl ?? errorEl)?.scrollIntoView({ block: 'nearest' });
+    if (follow) problemEl()?.scrollIntoView({ block: 'nearest' });
   });
 
   let barH = $state(0);
