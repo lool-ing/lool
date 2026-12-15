@@ -144,6 +144,7 @@
   let error: string | null = $state(null);
   /** A refused draw, with its confirm path (ADR-0011 rule 6). */
   let refusal: Refusal | null = $state(null);
+  let viewEl: HTMLElement | undefined = $state();
   let errorEl: HTMLElement | undefined = $state();
   let refusalEl: HTMLElement | undefined = $state();
   let refusalH = $state(0);
@@ -412,6 +413,8 @@
     if (!selectedClassId || resultsHold) return;
     // No confirmation: the draw is undone from the history (ADR-0011 rule 2).
     const hadList = startList.length > 0;
+    follow = true;
+    drawTries++;
     submitting = true;
     error = null;
     redrawn = false;
@@ -885,17 +888,19 @@
 
   // What stopped a draw sits at the end of a long form, far from the sticky
   // button that was pressed: bring it, and the fix it holds, into view above
-  // the button (ADR-0011 rule 1). The class-kind panel in a refusal loads after
-  // it shows, so again as it grows, until the user does something else.
+  // the button (ADR-0011 rule 1). Then follow it as the refusal's class-kind
+  // panel loads or the button row grows, until the user does something else.
   let follow = false;
+  let drawTries = $state(0);
   async function showProblem(): Promise<void> {
     await tick();
-    follow = true;
-    (refusalEl ?? errorEl)?.scrollIntoView({ block: 'nearest' });
+    const reload = loadError ? viewEl?.querySelector('.load-error') : null;
+    (refusalEl ?? errorEl ?? reload)?.scrollIntoView({ block: 'nearest' });
   }
   $effect(() => {
     void refusalH;
-    if (follow) refusalEl?.scrollIntoView({ block: 'nearest' });
+    void barH;
+    if (follow) (refusalEl ?? errorEl)?.scrollIntoView({ block: 'nearest' });
   });
 
   let barH = $state(0);
@@ -924,7 +929,7 @@
   onresize={() => (follow = false)}
 />
 
-<div class="lottning" data-testid="lottning-view">
+<div class="lottning" data-testid="lottning-view" bind:this={viewEl}>
   <header class="lottning-head">
     <h1>{t('lottning.title')}</h1>
   </header>
@@ -1374,7 +1379,10 @@
     </details>
 
     {#if error}
-      <p class="err" role="alert" bind:this={errorEl}>{error}</p>
+      <!-- A new node per press, so a repeated error is announced again. -->
+      {#key drawTries}
+        <p class="err" role="alert" bind:this={errorEl}>{error}</p>
+      {/key}
     {/if}
 
     {#if refusal !== null}

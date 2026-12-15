@@ -8,6 +8,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { seedCompetition, simulateRead, useDrawnStarts } from './helpers/seed.ts';
 import { pinActive } from './helpers/settings.ts';
 import { prepareLottningFull } from './helpers/lottning.ts';
+import AxeBuilder from '@axe-core/playwright';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -236,7 +237,88 @@ test('lottning invalid seeding group shows above the button at 1117×625', async
   await page.getByTestId('lottning-seed-input').first().fill('0');
   await page.locator('.content').evaluate((c) => (c.scrollTop = 0));
   await page.getByTestId('lottning-draw-btn').click();
-  await expectAboveDrawButton(page, page.getByText('Seedningsgruppen ska vara ett heltal'));
+  const err = page.getByText('Seedningsgruppen ska vara ett heltal');
+  await expectAboveDrawButton(page, err);
+  // A second press with the same fault puts up a new alert, so it is announced again.
+  await err.evaluate((e) => e.setAttribute('data-seen', ''));
+  await page.getByTestId('lottning-draw-btn').click();
+  await expect(err).not.toHaveAttribute('data-seen');
+  // The error stays above the row when the row grows.
+  await page.locator('.draw-status').evaluate((e) => {
+    const tall = document.createElement('div');
+    tall.style.height = '160px';
+    e.append(tall);
+  });
+  await expectAboveDrawButton(page, err);
+});
+
+test('lottning shows a failed reload after a draw, even scrolled down', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1117, height: 625 });
+  const { competitionId } = await seedCompetition(request, { controls: 8, start: false });
+  await useDrawnStarts(request, competitionId);
+  await page.goto(`/competition/${competitionId}/lottning`);
+  await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
+  await expect(page.getByTestId('lottning-draw-btn')).toBeEnabled({ timeout: 20_000 });
+  await page.route('**/lottning/*', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 500, body: '{}' })
+      : route.continue()
+  );
+  await page.locator('.content').evaluate((c) => (c.scrollTop = c.scrollHeight));
+  await page.getByTestId('lottning-draw-btn').click();
+  await expect(page.locator('.load-error')).toBeInViewport();
+});
+
+test('lottning refusal is not followed when the user scrolled while it was on its way', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1117, height: 625 });
+  const { competitionId } = await seedCompetition(request, { controls: 8, start: false });
+  await useDrawnStarts(request, competitionId);
+  await page.goto(`/competition/${competitionId}/lottning`);
+  await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
+  await expect(page.getByTestId('lottning-class-kind')).toContainText('inte bekräftad', {
+    timeout: 20_000,
+  });
+  await page.getByTestId('lottning-mode-select').selectOption('Pursuit');
+  const gate = (url: string) => {
+    let open = (): void => {};
+    const opened = new Promise<void>((r) => (open = r));
+    void page.route(url, async (route) => {
+      if (route.request().method() === 'POST' || url.endsWith('kinds')) await opened;
+      await route.continue();
+    });
+    return open;
+  };
+  const answer = gate('**/lottning/*');
+  const panel = gate('**/classes/kinds');
+  await page.getByTestId('lottning-draw-btn').click();
+  await page.mouse.wheel(0, -100);
+  answer();
+  const content = page.locator('.content');
+  // Shown once when it comes …
+  await expectAboveDrawButton(page, page.getByTestId('lottning-refusal').locator('.err'));
+  await content.evaluate((c) => (c.scrollTop = 0));
+  // … but not followed as its panel grows.
+  panel();
+  await expect(page.getByTestId('class-kind-confirm')).toBeAttached();
+  await page.waitForTimeout(300);
+  expect(await content.evaluate((c) => c.scrollTop)).toBe(0);
+});
+
+test('axe checks the contrast of the lottning button row', async ({ page, request }) => {
+  await prepareLottningFull(page, request);
+  const r = await new AxeBuilder({ page })
+    .include('.draw-btn-row')
+    .withRules(['color-contrast'])
+    .analyze();
+  const nodes = (l: typeof r.passes) => l.flatMap((x) => x.nodes.map((n) => n.target.join(' ')));
+  expect(nodes(r.incomplete), 'not judged').toEqual([]);
+  expect(nodes(r.passes).length).toBeGreaterThan(0);
 });
 
 test('lottning refusal does not pull the page back once the user scrolls on', async ({
