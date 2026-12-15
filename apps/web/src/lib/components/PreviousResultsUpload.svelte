@@ -159,6 +159,7 @@
     /* Not as wide as the file chooser: it shrinks on a phone. */
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs);
+    overflow-wrap: anywhere;
   }
   .file-label {
     font-size: var(--fs-label);
