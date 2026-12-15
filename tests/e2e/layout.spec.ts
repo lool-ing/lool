@@ -340,7 +340,10 @@ test('settings ROC fields match the Liveresultat field at 1366×768', async ({ p
   // The checkbox keeps its text beside it.
   const box = (await page.getByTestId('radio-enabled').boundingBox())!;
   const text = (await page.locator('.radio-toggle span').boundingBox())!;
-  expect(text.x - (box.x + box.width)).toBeLessThan(24);
+  const gap = text.x - (box.x + box.width);
+  expect(gap, 'text right of the box').toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(24);
+  expect(text.y < box.y + box.height && box.y < text.y + text.height, 'on one line').toBe(true);
 });
 
 // Two buttons side by side read as two, and the text under them belongs to them.
@@ -362,9 +365,17 @@ for (const [width, height] of [
     const a = await box('helper-codes-generate-registration');
     const b = await box('helper-codes-generate-secretariat');
     const empty = await box('helper-codes-empty');
-    // Beside each other, or wrapped under each other on a phone.
-    const apart = Math.max(b.x - (a.x + a.width), b.y - (a.y + a.height));
-    expect(apart).toBeGreaterThanOrEqual(8);
+    // Beside each other on a laptop; on a phone they may wrap under each other.
+    const row = (await card.locator('.generate-row').boundingBox())!;
+    for (const x of [a, b]) {
+      expect(x.x >= row.x && x.x + x.width <= row.x + row.width, 'inside the row').toBe(true);
+    }
+    if (width >= 1024 || Math.abs(a.y - b.y) < 1) {
+      expect(Math.abs(a.y - b.y), 'one line').toBeLessThan(1);
+      expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(8);
+    } else {
+      expect(b.y - (a.y + a.height)).toBeGreaterThanOrEqual(8);
+    }
     expect(empty.y - (b.y + b.height)).toBeLessThanOrEqual(20);
     expect(await card.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   });
