@@ -20,7 +20,7 @@
   runner in the same inline edit.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { t } from '#lib/i18n/index.ts';
@@ -144,6 +144,7 @@
   let error: string | null = $state(null);
   /** A refused draw, with its confirm path (ADR-0011 rule 6). */
   let refusal: Refusal | null = $state(null);
+  let errorEl: HTMLElement | undefined = $state();
   let refusalEl: HTMLElement | undefined = $state();
   let refusalH = $state(0);
   /** What the last draw did (ADR-0011 rule 1, "confirm after"). */
@@ -501,6 +502,7 @@
           : r;
     } finally {
       submitting = false;
+      void showProblem();
     }
   }
 
@@ -881,12 +883,19 @@
     row?.scrollIntoView({ block: 'center' });
   }
 
-  // A refusal sits at the end of a long form, far from the sticky button that
-  // was pressed: bring it, and the fix it holds, into view above the button
-  // (ADR-0011 rule 1). Its class-kind panel loads after it shows, so again as it grows.
+  // What stopped a draw sits at the end of a long form, far from the sticky
+  // button that was pressed: bring it, and the fix it holds, into view above
+  // the button (ADR-0011 rule 1). The class-kind panel in a refusal loads after
+  // it shows, so again as it grows, until the user does something else.
+  let follow = false;
+  async function showProblem(): Promise<void> {
+    await tick();
+    follow = true;
+    (refusalEl ?? errorEl)?.scrollIntoView({ block: 'nearest' });
+  }
   $effect(() => {
     void refusalH;
-    if (refusal !== null) refusalEl?.scrollIntoView({ block: 'nearest' });
+    if (follow) refusalEl?.scrollIntoView({ block: 'nearest' });
   });
 
   let barH = $state(0);
@@ -901,7 +910,19 @@
   const infoHref = $derived(`/competition/${encodeURIComponent(competitionId)}/info`);
 </script>
 
-<svelte:window onpointerdown={() => (byPointer = true)} onkeydown={() => (byPointer = false)} />
+<svelte:window
+  onpointerdown={() => {
+    byPointer = true;
+    follow = false;
+  }}
+  onkeydown={() => {
+    byPointer = false;
+    follow = false;
+  }}
+  onwheel={() => (follow = false)}
+  ontouchmove={() => (follow = false)}
+  onresize={() => (follow = false)}
+/>
 
 <div class="lottning" data-testid="lottning-view">
   <header class="lottning-head">
@@ -1353,7 +1374,7 @@
     </details>
 
     {#if error}
-      <p class="err" role="alert">{error}</p>
+      <p class="err" role="alert" bind:this={errorEl}>{error}</p>
     {/if}
 
     {#if refusal !== null}
@@ -1454,6 +1475,7 @@
               ? t('lottning.redraw')
               : t('lottning.draw')}
       </Button>
+      <span class="bar-cover" aria-hidden="true"></span>
     </div>
   </div>
 
@@ -1799,6 +1821,7 @@
   /* A focused field scrolls clear of the sticky button row, which sticks
      above the shell's bottom padding (--space-lg on a laptop). */
   .lottning-form :global(:is(input, select, textarea, button, a, summary)),
+  .err,
   .refusal {
     scroll-margin-bottom: calc(var(--bar-h) + var(--space-lg) + var(--space-xs));
   }
@@ -1819,9 +1842,9 @@
   }
   /* Covers the shell's bottom padding under the stuck row, where form text
      would otherwise scroll past; on the card's own padding when not stuck.
-     Overlaps the row by 1px: at 125 % scaling the seam let a line of text through. */
-  .draw-btn-row::after {
-    content: '';
+     Overlaps the row by 1px: at 125 % scaling the seam let a line of text through.
+     An element, not ::after, so axe still checks the contrast of the row's text. */
+  .bar-cover {
     position: absolute;
     top: calc(100% - 1px);
     left: 0;

@@ -4,7 +4,7 @@
 // X1/X2 (UI audit 2026-10-09): drawer at ≤1024 px, sidebar reachable at
 // 1366×768, readout card not squeezed by the history rail.
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { seedCompetition, simulateRead, useDrawnStarts } from './helpers/seed.ts';
 import { pinActive } from './helpers/settings.ts';
 import { prepareLottningFull } from './helpers/lottning.ts';
@@ -181,8 +181,19 @@ test('lottning preview and result beside the button, focus above it at 1366×768
 
 // A refusal says why Lotta did nothing and holds the fix "nedan" (below its
 // text): it sits at the end of a long form, so the press brings it into view.
+async function expectAboveDrawButton(page: Page, el: Locator): Promise<void> {
+  await expect
+    .poll(async () => {
+      const top = await page.locator('.content').evaluate((c) => c.getBoundingClientRect().top);
+      const e = (await el.boundingBox())!;
+      const bar = (await page.locator('.draw-btn-row').boundingBox())!;
+      return e.y >= top && e.y + e.height <= bar.y;
+    }, 'whole text between the top bar and the button row')
+    .toBe(true);
+}
 for (const [width, height] of [
   [1366, 768],
+  [1117, 625],
   [390, 844],
 ] as const) {
   test(`lottning refusal shows above the button after the press at ${width}×${height}`, async ({
@@ -204,23 +215,61 @@ for (const [width, height] of [
 
     const refusal = page.getByTestId('lottning-refusal');
     await expect(refusal).toContainText('Bekräfta eller ändra den nedan');
-    await expect(refusal).toBeInViewport();
-    const text = (await refusal.locator('.err').boundingBox())!;
-    const bar = (await page.locator('.draw-btn-row').boundingBox())!;
-    expect(text.y + text.height).toBeLessThanOrEqual(bar.y);
-    // Its class-kind panel loads after it shows, and stays clear of the row
-    // too. (At 390 px the panel's table scrolls sideways to reach the button.)
-    const confirm = page.getByTestId('class-kind-confirm');
-    const top = await page.locator('.content').evaluate((c) => c.getBoundingClientRect().top);
-    await expect
-      .poll(async () => {
-        const c = (await confirm.boundingBox())!;
-        const b = (await page.locator('.draw-btn-row').boundingBox())!;
-        return c.y >= top && c.y + c.height <= b.y;
-      })
-      .toBe(true);
+    await expectAboveDrawButton(page, refusal.locator('.err'));
+    // Its class-kind panel loads after it shows, and text and button both stay
+    // clear. (At 390 px the panel's table scrolls sideways to reach the button.)
+    await expectAboveDrawButton(page, page.getByTestId('class-kind-confirm'));
+    await expectAboveDrawButton(page, refusal.locator('.err'));
   });
 }
+
+test('lottning invalid seeding group shows above the button at 1117×625', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1117, height: 625 });
+  const { competitionId } = await seedCompetition(request, { controls: 8, start: false });
+  await useDrawnStarts(request, competitionId);
+  await page.goto(`/competition/${competitionId}/lottning`);
+  await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
+  await page.getByTestId('lottning-mode-select').selectOption('Seeded');
+  await page.getByTestId('lottning-seed-input').first().fill('0');
+  await page.locator('.content').evaluate((c) => (c.scrollTop = 0));
+  await page.getByTestId('lottning-draw-btn').click();
+  await expectAboveDrawButton(page, page.getByText('Seedningsgruppen ska vara ett heltal'));
+});
+
+test('lottning refusal does not pull the page back once the user scrolls on', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1117, height: 625 });
+  const { competitionId } = await seedCompetition(request, { controls: 8, start: false });
+  await useDrawnStarts(request, competitionId);
+  await page.goto(`/competition/${competitionId}/lottning`);
+  await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
+  await expect(page.getByTestId('lottning-class-kind')).toContainText('inte bekräftad', {
+    timeout: 20_000,
+  });
+  await page.getByTestId('lottning-mode-select').selectOption('Pursuit');
+  // The panel in the refusal waits for its data until the user has moved on.
+  let release = (): void => {};
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route('**/classes/kinds', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.getByTestId('lottning-draw-btn').click();
+  const content = page.locator('.content');
+  await expectAboveDrawButton(page, page.getByTestId('lottning-refusal').locator('.err'));
+  await content.hover();
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(() => content.evaluate((c) => c.scrollTop)).toBe(0);
+  release();
+  await expect(page.getByTestId('class-kind-confirm')).toBeAttached();
+  await page.waitForTimeout(300);
+  expect(await content.evaluate((c) => c.scrollTop)).toBe(0);
+});
 
 // Form text scrolling under the stuck button row never shows in the strip
 // between the row and the window's lower edge.
@@ -248,15 +297,20 @@ test('lottning button row covers the strip below it at 1366×768', async ({ page
   }
 });
 
-// Jonas's laptop: 1440×900 at 125 % is 1117×625 CSS px.
+// A 1440×900 laptop at 125 % scaling leaves a browser window of about 1117×625 CSS px.
 test.describe('at 125 % scaling', () => {
   test.use({ viewport: { width: 1117, height: 625 }, deviceScaleFactor: 1.25 });
   test('lottning button row lets nothing through at its lower edge', async ({ page, request }) => {
     await prepareLottningFull(page, request);
-    await page.locator('.content').evaluate((c) => (c.scrollTop = 0));
+    const content = page.locator('.content');
+    await content.evaluate((c) => (c.scrollTop = 0));
+    // Red behind the row, so a gap anywhere in the strip shows.
+    await page.addStyleTag({ content: '.lottning-form { background: #f00 !important; }' });
     const bar = (await page.locator('.draw-btn-row').boundingBox())!;
+    const edge = await content.evaluate((c) => c.getBoundingClientRect().bottom);
+    const y = bar.y + bar.height - 4;
     const png = await page.screenshot({
-      clip: { x: bar.x + 4, y: bar.y + bar.height - 4, width: bar.width - 8, height: 12 },
+      clip: { x: bar.x + 4, y, width: bar.width - 8, height: edge - 1 - y },
     });
     // One plain colour: any other pixel is form text showing through a seam.
     const odd = await page.evaluate(async (b64) => {
@@ -267,7 +321,8 @@ test.describe('at 125 % scaling', () => {
       c.drawImage(img, 0, 0);
       const px = c.getImageData(0, 0, img.width, img.height).data;
       let n = 0;
-      for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i]! - px[0]!) > 8) n++;
+      for (let i = 0; i < px.length; i += 4)
+        if ([0, 1, 2].some((k) => Math.abs(px[i + k]! - px[k]!) > 8)) n++;
       return n;
     }, png.toString('base64'));
     expect(odd, 'pixels of another colour').toBe(0);
