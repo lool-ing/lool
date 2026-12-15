@@ -890,7 +890,7 @@
     background: var(--bg-sunken);
     color: var(--fg);
   }
-  /* Mobile: tighten paddings + stack action buttons full-width */
+  /* Mobile: stack action buttons full-width */
   @media (max-width: 480px) {
     .row {
       flex-direction: column;
