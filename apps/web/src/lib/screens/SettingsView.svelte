@@ -622,7 +622,7 @@
       {#if helperCodesLoading && helperCodes.length === 0}
         <p class="muted">{t('settings.integrations.loading')}</p>
       {:else if helperCodes.length === 0}
-        <p class="muted" data-testid="helper-codes-empty">{t('settings.helperCodes.empty')}</p>
+        <p class="muted codes-empty" data-testid="helper-codes-empty">{t('settings.helperCodes.empty')}</p>
       {:else}
         <ul class="code-list">
           {#each helperCodes as code (code.id)}
@@ -929,7 +929,8 @@
     font-size: var(--fs-label);
     font-weight: 600;
   }
-  .card p {
+  .desc,
+  .codes-empty {
     margin: 0;
   }
   .desc {
