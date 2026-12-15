@@ -156,6 +156,8 @@
 <style>
   .upload {
     display: grid;
+    /* Not as wide as the file chooser: it shrinks on a phone. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs);
   }
   .file-label {
@@ -175,6 +177,8 @@
     align-items: center;
   }
   .row input[type='file'] {
+    min-width: 0;
+    max-width: 100%;
     min-height: var(--hit);
     font: inherit;
     font-size: var(--fs-body);

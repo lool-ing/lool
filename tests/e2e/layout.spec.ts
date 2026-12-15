@@ -360,6 +360,30 @@ test('lottning refusal does not pull the page back once the user scrolls on', as
   expect(await content.evaluate((c) => c.scrollTop)).toBe(0);
 });
 
+for (const width of [375, 390]) {
+  test(`lottning pursuit fields stay inside the form at ${width}`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 667 });
+    const { competitionId } = await seedCompetition(request, { controls: 8, start: false });
+    await useDrawnStarts(request, competitionId);
+    await page.goto(`/competition/${competitionId}/lottning`);
+    await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
+    await page.getByTestId('lottning-mode-select').selectOption('Pursuit');
+    await expect(page.getByTestId('pursuit-results-file')).toBeAttached();
+    const outside = await page.locator('.lottning-form').evaluate((form) => {
+      const edge = form.getBoundingClientRect().right;
+      return [...form.querySelectorAll('*')]
+        .filter(
+          (e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > edge + 1
+        )
+        .map(
+          (e) =>
+            e.tagName + (e.getAttribute('data-testid') ? `#${e.getAttribute('data-testid')}` : '')
+        );
+    });
+    expect(outside).toEqual([]);
+  });
+}
+
 // Form text scrolling under the stuck button row never shows in the strip
 // between the row and the window's lower edge.
 test('lottning button row covers the strip below it at 1366×768', async ({ page, request }) => {
