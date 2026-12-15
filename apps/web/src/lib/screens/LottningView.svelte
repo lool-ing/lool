@@ -1818,14 +1818,15 @@
     background: var(--bg-elev);
   }
   /* Covers the shell's bottom padding under the stuck row, where form text
-     would otherwise scroll past; on the card's own padding when not stuck. */
+     would otherwise scroll past; on the card's own padding when not stuck.
+     Overlaps the row by 1px: at 125 % scaling the seam let a line of text through. */
   .draw-btn-row::after {
     content: '';
     position: absolute;
-    top: 100%;
+    top: calc(100% - 1px);
     left: 0;
     right: 0;
-    height: var(--space-lg);
+    height: calc(var(--space-lg) + 1px);
     background: var(--bg-elev);
   }
   .draw-status {

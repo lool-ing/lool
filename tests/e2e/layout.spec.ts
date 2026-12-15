@@ -7,6 +7,7 @@
 import { test, expect } from '@playwright/test';
 import { seedCompetition, simulateRead, useDrawnStarts } from './helpers/seed.ts';
 import { pinActive } from './helpers/settings.ts';
+import { prepareLottningFull } from './helpers/lottning.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -245,6 +246,32 @@ test('lottning button row covers the strip below it at 1366×768', async ({ page
       expect(under, `at y ${y}`).toBe(true);
     }
   }
+});
+
+// Jonas's laptop: 1440×900 at 125 % is 1117×625 CSS px.
+test.describe('at 125 % scaling', () => {
+  test.use({ viewport: { width: 1117, height: 625 }, deviceScaleFactor: 1.25 });
+  test('lottning button row lets nothing through at its lower edge', async ({ page, request }) => {
+    await prepareLottningFull(page, request);
+    await page.locator('.content').evaluate((c) => (c.scrollTop = 0));
+    const bar = (await page.locator('.draw-btn-row').boundingBox())!;
+    const png = await page.screenshot({
+      clip: { x: bar.x + 4, y: bar.y + bar.height - 4, width: bar.width - 8, height: 12 },
+    });
+    // One plain colour: any other pixel is form text showing through a seam.
+    const odd = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
+      c.drawImage(img, 0, 0);
+      const px = c.getImageData(0, 0, img.width, img.height).data;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i]! - px[0]!) > 8) n++;
+      return n;
+    }, png.toString('base64'));
+    expect(odd, 'pixels of another colour').toBe(0);
+  });
 });
 
 // A numbered row in edit is wider than a phone or than the list beside the
