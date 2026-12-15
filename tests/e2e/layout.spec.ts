@@ -342,3 +342,30 @@ test('settings ROC fields match the Liveresultat field at 1366×768', async ({ p
   const text = (await page.locator('.radio-toggle span').boundingBox())!;
   expect(text.x - (box.x + box.width)).toBeLessThan(24);
 });
+
+// Two buttons side by side read as two, and the text under them belongs to them.
+for (const [width, height] of [
+  [1366, 768],
+  [390, 844],
+] as const) {
+  test(`settings helper-code buttons stand apart at ${width}×${height}`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const { competitionId } = await seedCompetition(request, { controls: 3 });
+    await pinActive(page, competitionId);
+    await page.goto('/installningar');
+    const card = page.getByTestId('helper-codes-section');
+    await expect(page.getByTestId('helper-codes-empty')).toBeVisible({ timeout: 20_000 });
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const a = await box('helper-codes-generate-registration');
+    const b = await box('helper-codes-generate-secretariat');
+    const empty = await box('helper-codes-empty');
+    // Beside each other, or wrapped under each other on a phone.
+    const apart = Math.max(b.x - (a.x + a.width), b.y - (a.y + a.height));
+    expect(apart).toBeGreaterThanOrEqual(8);
+    expect(empty.y - (b.y + b.height)).toBeLessThanOrEqual(20);
+    expect(await card.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
