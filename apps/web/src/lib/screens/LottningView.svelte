@@ -1753,11 +1753,15 @@
   }
   .radio-group,
   .group {
+    /* A fieldset and its grid grow to the widest child by default; a phone
+       has no room for the file chooser in Jaktstart. */
+    min-width: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: var(--space-sm) var(--space-md);
     margin: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs);
   }
   .radio-group legend,
