@@ -929,8 +929,10 @@
     font-size: var(--fs-label);
     font-weight: 600;
   }
-  .desc {
+  .card p {
     margin: 0;
+  }
+  .desc {
     line-height: 1.4;
   }
   .row-list {
@@ -1018,7 +1020,9 @@
   }
   .generate-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: var(--space-sm);
   }
   .code-list {
     list-style: none;
