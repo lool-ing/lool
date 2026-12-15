@@ -5,6 +5,8 @@
 // 1366×768, readout card not squeezed by the history rail.
 
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { seedCompetition, simulateRead, useDrawnStarts } from './helpers/seed.ts';
 import { pinActive } from './helpers/settings.ts';
 import { prepareLottningFull } from './helpers/lottning.ts';
@@ -369,18 +371,36 @@ for (const width of [375, 390]) {
     await page.getByTestId('lottning-class-select').selectOption({ label: 'H21' });
     await page.getByTestId('lottning-mode-select').selectOption('Pursuit');
     await expect(page.getByTestId('pursuit-results-file')).toBeAttached();
-    const outside = await page.locator('.lottning-form').evaluate((form) => {
-      const edge = form.getBoundingClientRect().right;
-      return [...form.querySelectorAll('*')]
-        .filter(
-          (e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > edge + 1
+    const outsideForm = () =>
+      page.locator('.lottning-form').evaluate((form) => {
+        const edge = form.getBoundingClientRect().right;
+        return [...form.querySelectorAll('*')]
+          .filter(
+            (e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > edge + 1
+          )
+          .map(
+            (e) =>
+              e.tagName + (e.getAttribute('data-testid') ? `#${e.getAttribute('data-testid')}` : '')
+          );
+      });
+    expect(await outsideForm()).toEqual([]);
+    // A long file name in the confirmation wraps too.
+    await page.getByTestId('pursuit-results-file').setInputFiles({
+      name: 'Resultatlista_Sommarorienteringen_Etapp_1_2026_slutgiltig.xml',
+      mimeType: 'application/xml',
+      buffer: readFileSync(
+        fileURLToPath(
+          new URL('../../apps/edge/test/fixtures/iof30-resultlist-expected.xml', import.meta.url)
         )
-        .map(
-          (e) =>
-            e.tagName + (e.getAttribute('data-testid') ? `#${e.getAttribute('data-testid')}` : '')
-        );
+      ),
     });
-    expect(outside).toEqual([]);
+    await page.getByTestId('pursuit-results-upload').click();
+    const done = page.getByTestId('pursuit-results-done').locator('.done');
+    await expect(done).toContainText('Sommarorienteringen');
+    expect(await done.evaluate((e) => e.scrollWidth - e.clientWidth), 'text inside its box').toBe(
+      0
+    );
+    expect(await outsideForm()).toEqual([]);
   });
 }
 
