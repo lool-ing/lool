@@ -339,11 +339,21 @@ test('settings ROC fields match the Liveresultat field at 1366×768', async ({ p
   expect(new Set(tops).size, `one row: ${tops.join(', ')}`).toBe(1);
   // The checkbox keeps its text beside it.
   const box = (await page.getByTestId('radio-enabled').boundingBox())!;
-  const text = (await page.locator('.radio-toggle span').boundingBox())!;
+  const lines = await page.locator('.radio-toggle span').evaluate((e) => {
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    return [...r.getClientRects()].map(({ x, y, height }) => ({ x, y, height }));
+  });
+  expect(lines, 'one line of text').toHaveLength(1);
+  const text = lines[0]!;
   const gap = text.x - (box.x + box.width);
   expect(gap, 'text right of the box').toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThan(24);
-  expect(text.y < box.y + box.height && box.y < text.y + text.height, 'on one line').toBe(true);
+  expect(text.y < box.y + box.height && box.y < text.y + text.height, 'beside the box').toBe(true);
+  // Only the descriptions lose their paragraph margin, not every paragraph in a card.
+  const margin = (id: string) =>
+    page.getByTestId(id).evaluate((e) => parseFloat(getComputedStyle(e).marginTop));
+  expect(await margin('radio-settings-baseline')).toBeGreaterThan(0);
 });
 
 // Two buttons side by side read as two, and the text under them belongs to them.
@@ -376,7 +386,9 @@ for (const [width, height] of [
     } else {
       expect(b.y - (a.y + a.height)).toBeGreaterThanOrEqual(8);
     }
-    expect(empty.y - (b.y + b.height)).toBeLessThanOrEqual(20);
+    const below = empty.y - Math.max(a.y + a.height, b.y + b.height);
+    expect(below, 'the empty text right below the buttons').toBeGreaterThanOrEqual(0);
+    expect(below).toBeLessThanOrEqual(20);
     expect(await card.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
