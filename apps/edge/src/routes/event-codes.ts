@@ -9,7 +9,7 @@
 //     role: 'registration' | 'secretariat', required (auth/capabilities.ts).
 //     Generates a fresh code via generateCode(), persists to event_codes table.
 //     Returns the PLAINTEXT code exactly once — it is not re-retrievable.
-//     Expiry = the local midnight (COMPETITION_TZ) ending competition.date.
+//     Expiry = the local midnight (COMPETITION_TZ) ending the day after competition.date.
 //
 //   GET  /api/competitions/:id/event-codes
 //     → 200 { codes: [{ id, masked_code, expires_at_ms, revoked_at_ms }, ...] }
@@ -105,9 +105,10 @@ export default async function registerEventCodesRoutes(app: FastifyInstance): Pr
     // Ensure signing secret is persisted (first boot auto-generates it).
     getOrCreateSigningSecret(app);
 
-    // Expiry: the local midnight in COMPETITION_TZ that ends the competition
-    // date (not the host's zone, and a 23/25 h DST day keeps its length).
-    const expiresAtMs = localToEpochMs(comp.date, 24 * 3600);
+    // Expiry: the local midnight in COMPETITION_TZ that ends the day AFTER the
+    // competition date, so an overnight relay works past 00:00 (not the host's
+    // zone; localToEpochMs handles a 23/25 h DST day).
+    const expiresAtMs = localToEpochMs(comp.date, 48 * 3600);
 
     // Never a code this competition already has (revoked and expired too):
     // login picks one row by code. The unique index backs this up.
