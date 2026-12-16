@@ -33,6 +33,8 @@
     note: string | null;
     onReturn: (cardNumber: number) => void | Promise<void>;
     onDismiss: (cardNumber: number) => void;
+    /** One line in the read-out's bottom bar: text left, answers right. */
+    compact?: boolean;
   }
 
   let {
@@ -43,6 +45,7 @@
     note,
     onReturn,
     onDismiss,
+    compact = false,
   }: Props = $props();
 
   let pending = $state(false);
@@ -63,10 +66,12 @@
 
 <div
   class="hyrbricka-toast urgent"
+  class:compact
   role="alertdialog"
   aria-labelledby="hyrbricka-toast-title"
   data-testid="hyrbricka-toast"
 >
+  <div class="text">
   <h3 id="hyrbricka-toast-title" class="title"><Icon name="alert-triangle" size={20} /> {t('readout.hyrbricka.title')}</h3>
   <p class="card-line" data-testid="hyrbricka-card">
     <span class="lbl">{t('ro.card')}:</span>
@@ -89,7 +94,8 @@
         {/if}
       </p>
     {/if}
-    {#if contactEmail}
+    <!-- One line in the bar: with a phone number the e-mail is left to Hyrbrickor. -->
+    {#if contactEmail && !(compact && contactPhone)}
       <p class="row">
         <span class="lbl">{t('readout.hyrbricka.contact.email')}</span>
         <a href={`mailto:${contactEmail}`} data-testid="hyrbricka-contact-email"
@@ -103,6 +109,7 @@
         <span data-testid="hyrbricka-contact-note">{note}</span>
       </p>
     {/if}
+  </div>
   </div>
   <div class="actions">
     <Button
@@ -194,5 +201,67 @@
     justify-content: flex-end;
     gap: 8px;
     margin-top: 4px;
+  }
+  .text {
+    display: contents;
+  }
+  .compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--space-md);
+    min-height: 56px;
+    padding: var(--space-xs) 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .compact .text {
+    display: block;
+    line-height: 20px;
+  }
+  /* Inline, so a three-line clamp below counts the title as a line. */
+  .compact .title {
+    display: inline;
+    margin-right: var(--space-sm);
+  }
+  .compact .title :global(svg) {
+    width: 18px;
+    height: 18px;
+    margin-right: var(--space-2xs);
+    vertical-align: -3px;
+  }
+  .compact :is(.card-line, .contact, .contact .row) {
+    display: inline;
+    margin-right: var(--space-sm);
+  }
+  .compact .card-line {
+    white-space: nowrap;
+  }
+  .compact a {
+    min-height: 24px;
+    padding: 2px 4px;
+    margin: -2px -4px;
+  }
+  .compact .actions {
+    margin: 0;
+  }
+  /* A short window (a laptop at 200 % zoom): both lines fit under the read's
+     meta line. Three lines at most; the whole text stays in the prompt's
+     accessible description, and the details under Hyrbrickor. */
+  @media (max-height: 480px) {
+    .compact {
+      min-height: 0;
+      padding: 2px 0;
+    }
+    .compact .text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      overflow: hidden;
+      line-height: 18px;
+    }
   }
 </style>

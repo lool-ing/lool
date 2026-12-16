@@ -503,6 +503,7 @@
   "readout.hyrbricka.returned": "Markera återlämnad",
   "readout.hyrbricka.dismiss": "Ignorera",
   "readout.hyrbricka.returnedConfirmed": "Brickan markerad som återlämnad",
+  "readout.hyrbricka.dismissedLine": "Ignorerad. Brickan finns kvar under Hyrbrickor.",
 
   "hyrbrickor.paid": "Betalt på plats: {{total}} kr (kontant {{cash}}, Swish {{swish}})",
   "hyrbrickor.title": "Aktiva hyrbrickor",
@@ -853,6 +854,8 @@
   "consent.body": "{{name}} ({{className}}) finns i startlistan. Har deltagaren fått veta att namn, klubb och resultat publiceras?",
   "consent.confirm": "Bekräfta",
   "consent.dismiss": "Senare",
+  "consent.confirmedLine": "Informationen är bekräftad.",
+  "consent.laterLine": "Informationen är inte bekräftad än.",
 
   "status.OK": "Godkänd",
   "status.MP": "Felstämplad",

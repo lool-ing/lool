@@ -503,6 +503,7 @@
   "readout.hyrbricka.returned": "Mark as returned",
   "readout.hyrbricka.dismiss": "Dismiss",
   "readout.hyrbricka.returnedConfirmed": "Card marked as returned",
+  "readout.hyrbricka.dismissedLine": "Dismissed. The card stays under Hired cards.",
 
   "hyrbrickor.paid": "Paid on site: {{total}} kr (cash {{cash}}, Swish {{swish}})",
   "hyrbrickor.title": "Active hired cards",
@@ -853,6 +854,8 @@
   "consent.body": "{{name}} ({{className}}) is in the start list. Has the runner been told that name, club and result are published?",
   "consent.confirm": "Confirm",
   "consent.dismiss": "Later",
+  "consent.confirmedLine": "Notice confirmed.",
+  "consent.laterLine": "Notice not confirmed yet.",
 
   "status.OK": "OK",
   "status.MP": "Mispunch",

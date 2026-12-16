@@ -23,9 +23,11 @@
     competitorName: string;
     className: string;
     onResolved: (action: 'confirmed' | 'dismissed') => void;
+    /** One line in the read-out's bottom bar: text left, answers right. */
+    compact?: boolean;
   }
 
-  let { competitorId, competitorName, className, onResolved }: Props = $props();
+  let { competitorId, competitorName, className, onResolved, compact = false }: Props = $props();
 
   let pending = $state(false);
   let error = $state<string | null>(null);
@@ -57,17 +59,20 @@
 
 <div
   class="consent-toast"
+  class:compact
   role="alertdialog"
   aria-labelledby="consent-toast-title"
   data-testid="consent-confirmation-toast"
 >
-  <h3 id="consent-toast-title" class="title">{t('consent.title')}</h3>
-  <p class="body">
-    {t('consent.body', { name: competitorName, className })}
-  </p>
-  {#if error}
-    <p class="err" data-testid="consent-toast-error">{error}</p>
-  {/if}
+  <div class="text">
+    <h3 id="consent-toast-title" class="title">{t('consent.title')}</h3>
+    <p class="body">
+      {t('consent.body', { name: competitorName, className })}
+    </p>
+    {#if error}
+      <p class="err" data-testid="consent-toast-error">{error}</p>
+    {/if}
+  </div>
   <div class="actions">
     <Button
       variant="ghost"
@@ -121,5 +126,48 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+  }
+  .text {
+    display: contents;
+  }
+  .compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--space-md);
+    min-height: 56px;
+    padding: var(--space-xs) 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .compact .text {
+    display: block;
+    line-height: 20px;
+  }
+  .compact :is(.title, .body) {
+    display: inline;
+    margin-right: var(--space-sm);
+  }
+  .compact .body {
+    color: var(--fg);
+  }
+  /* A short window (a laptop at 200 % zoom): both lines fit under the read's
+     meta line. Three lines at most; the whole text stays in the prompt's
+     accessible description, . */
+  @media (max-height: 480px) {
+    .compact {
+      min-height: 0;
+      padding: 2px 0;
+    }
+    .compact .text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      overflow: hidden;
+      line-height: 18px;
+    }
   }
 </style>

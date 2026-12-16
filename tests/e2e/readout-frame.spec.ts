@@ -4,7 +4,7 @@
 // Design lab: readout toasts stack without overlap, a card
 // read twice is one history row, the missing-starts panel recovers from a
 // failed load and counts what it sets, the reader status names its subject.
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
 import { prepareReadoutFrame, readoutSubscribed } from './helpers/readout.ts';
 import { mockMissingStarts, mockMissingStartsLoadError } from './helpers/missing-starts.ts';
@@ -54,6 +54,117 @@ for (const [width, height] of [
       const pb = (await p.boundingBox())!;
       for (const c of covered) expect(overlaps(pb, (await c.boundingBox())!)).toBe(false);
     }
+  });
+}
+
+// Stacked on a laptop or tablet the prompts dock at the bottom edge, a line
+// each: they cover nothing of the read, and the read never moves.
+for (const [width, height, scale] of [
+  [1117, 625, 1.25],
+  [683, 384, 1],
+] as const) {
+  test.describe(`docked prompts at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: scale });
+
+    /** Card, name and the meta line (class, club, start, card) wholly in view, none under the dock. */
+    async function readIsClear(page: Page): Promise<void> {
+      const content = page.locator('.content');
+      const at = await content.evaluate((c) => c.scrollTop);
+      await content.evaluate((c) => (c.scrollTop = 0));
+      const read = page.getByTestId('latest-read');
+      const d = (await page.getByTestId('prompt-dock').boundingBox())!;
+      for (const p of [
+        read.getByTestId('card-number'),
+        read.getByTestId('runner-name'),
+        read.locator('.runner-meta'),
+      ]) {
+        await expect(p).toBeInViewport({ ratio: 1 });
+        const b = (await p.boundingBox())!;
+        expect(overlaps(b, d), `${JSON.stringify(b)} under the dock`).toBe(false);
+      }
+      await content.evaluate((c, top) => (c.scrollTop = top), at);
+    }
+
+    test('cover nothing of the read, and nothing moves as they come and go', async ({
+      page,
+      request,
+    }) => {
+      await prepareReadoutFrame(page, request);
+      const dock = page.getByTestId('prompt-dock');
+      await expect(dock.getByTestId('hyrbricka-toast')).toBeVisible();
+      await expect(dock.getByTestId('consent-confirmation-toast')).toBeVisible();
+      await readIsClear(page);
+      // The page as prepare left it, scrolled down to the history.
+      const read = page.getByTestId('latest-read');
+      const parts = [read.getByTestId('card-number'), read.locator('.runner-meta')];
+      const before: Box[] = [];
+      for (const p of parts) before.push((await p.boundingBox())!);
+      // The answered line keeps the hire line's place for 4 s: Senare stays under the mouse.
+      const later = page.getByTestId('consent-toast-dismiss');
+      const at = (await later.boundingBox())!;
+      await page.getByTestId('hyrbricka-dismiss').click();
+      const answered = page.getByTestId('prompt-answered');
+      await expect(answered).toHaveText(/Ignorerad/);
+      const shown = await page.evaluate(() => performance.now());
+      expect((await later.boundingBox())!.y).toBeCloseTo(at.y, 0);
+      await expect(answered).toHaveCount(0, { timeout: 6000 });
+      expect((await page.evaluate(() => performance.now())) - shown).toBeGreaterThan(3000);
+      expect((await later.boundingBox())!.y).toBeCloseTo(at.y, 0);
+      await later.click();
+      await expect(dock).toHaveCount(0);
+      for (const [i, p] of parts.entries()) {
+        expect((await p.boundingBox())!.y, 'the read did not move').toBeCloseTo(before[i]!.y, 0);
+      }
+    });
+
+    test('a long note and contact still leave the read clear', async ({ page, request }) => {
+      await prepareReadoutFrame(page, request, {
+        contact_name: 'Hyr Hyrsson-Långnamnsdotter af Skogsbrynet',
+        note: 'Lämnas i kassan efter loppet, annars i postlådan vid klubbstugan på söndag kväll',
+      });
+      await expect(page.getByTestId('prompt-dock').getByTestId('hyrbricka-toast')).toBeVisible();
+      await readIsClear(page);
+    });
+
+    test('a control reached with Tab is not under the dock', async ({ page, request }) => {
+      await prepareReadoutFrame(page, request);
+      await expect(page.getByTestId('prompt-dock')).toBeVisible();
+      await page.getByTestId('latest-read').locator('button').first().focus();
+      for (let i = 0; i < 15; i++) {
+        const under = await page.evaluate(() => {
+          const f = document.activeElement;
+          if (!f || f.closest('[data-testid=prompt-dock]')) return null;
+          const r = f.getBoundingClientRect();
+          const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return on?.closest('[data-testid=prompt-dock]') ? (f.textContent ?? '').trim() : null;
+        });
+        expect(under, 'a focused control under the dock').toBeNull();
+        await page.keyboard.press('Tab');
+      }
+      // A control already in the window but under the dock is lifted clear too.
+      const print = page.getByTestId('history-group-toggle').first();
+      const content = page.locator('.content');
+      const dockTop = (await page.getByTestId('prompt-dock').boundingBox())!.y;
+      const p = (await print.boundingBox())!;
+      await content.evaluate((c, by) => (c.scrollTop += by), p.y - dockTop - 8);
+      expect(
+        overlaps(
+          (await print.boundingBox())!,
+          (await page.getByTestId('prompt-dock').boundingBox())!
+        )
+      ).toBe(true);
+      await print.focus();
+      expect(
+        overlaps(
+          (await print.boundingBox())!,
+          (await page.getByTestId('prompt-dock').boundingBox())!
+        )
+      ).toBe(false);
+      // Focus in the dock itself leaves the page where it is.
+      const top = await content.evaluate((c) => c.scrollTop);
+      await page.getByTestId('hyrbricka-dismiss').focus();
+      expect(await content.evaluate((c) => c.scrollTop)).toBe(top);
+    });
   });
 }
 
