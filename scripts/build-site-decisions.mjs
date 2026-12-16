@@ -43,6 +43,7 @@ export const SV = {
   '0018': 'Var arbetet finns: ärenden för det som ska göras, beslut och regler i repot',
   '0019':
     '"Gissa din tid": en tävlingsform där löparna rankas efter hur nära de kommer sin egen gissning',
+  '0020': 'Versioner och releaser: en version för appen, släppt från en tagg',
 };
 
 /** ADRs in a directory: number, file name and whether it is still a proposal. */
