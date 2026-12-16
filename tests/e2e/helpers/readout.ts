@@ -88,7 +88,7 @@ export async function prepareReadoutPrinted(page: Page, request: APIRequestConte
 }
 
 /** Anna's rows carry an open hired card, so a read of her raises that toast. */
-async function mockHiredCard(page: Page): Promise<void> {
+async function mockHiredCard(page: Page, hire: Record<string, string> = {}): Promise<void> {
   await page.route('**/api/competitions/*/readout', async (route) => {
     const res = await route.fetch();
     const body = (await res.json()) as { history: Array<Record<string, unknown>> };
@@ -99,6 +99,7 @@ async function mockHiredCard(page: Page): Promise<void> {
           contact_phone: '0701234567',
           contact_email: 'hyr@example.test',
           note: 'Lämnas i kassan',
+          ...hire,
         };
       }
     }
@@ -127,9 +128,13 @@ export function readoutSubscribed(page: Page): Promise<void> {
  * consent and hire-card toasts together. Cia is read first (raises the consent
  * toast), then Anna twice (raises the hire-card toast).
  */
-export async function prepareReadoutFrame(page: Page, request: APIRequestContext): Promise<void> {
+export async function prepareReadoutFrame(
+  page: Page,
+  request: APIRequestContext,
+  hire?: Record<string, string>
+): Promise<void> {
   const { competitionId: id } = await seedCompetition(request, { controls: 4 });
-  await mockHiredCard(page);
+  await mockHiredCard(page, hire);
   // Live reads only: a read that reaches the page through the server's replay
   // after the first load is already in its history and raises no prompts.
   const subscribed = readoutSubscribed(page);
