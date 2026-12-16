@@ -239,25 +239,42 @@
   // cover it: there they sit at the top of the rail. Stacked on a laptop or
   // tablet they dock at the bottom edge, a line each, so the read never moves;
   // on a phone they float at the bottom. 958 = the @container readout
-  // (max-width: 958px) below.
-  // shortcut: crossing 958 or 600 px remounts a prompt and drops a save in
+  // (max-width: 958px) below. A phone is a window of 632 px or less (a 600 px
+  // readout and the shell's padding, no sidebar there): the window's width,
+  // which the scrollbar the dock's own room may add cannot change.
+  // shortcut: crossing 958 or 632 px remounts a prompt and drops a save in
   // flight; keep one instance across the places if resizing mid-prompt matters.
   let readoutW = $state(0);
-  const promptsAt = $derived(readoutW > 958 ? 'rail' : readoutW > 600 ? 'dock' : 'float');
+  let windowW = $state(0);
+  const promptsAt = $derived(readoutW > 958 ? 'rail' : windowW > 632 ? 'dock' : 'float');
+  // Beside the card the prompts stick to the top of the rail: a history row
+  // reached with Tab scrolls clear below them.
+  let railH = $state(0);
 
   // In the dock, an answered prompt says so in its own line, as tall as the
   // prompt was, for a while: the other prompt does not slide under the mouse.
-  let answered = $state<{ which: 'hire' | 'consent'; text: string; h: number } | null>(null);
+  let answered = $state<{
+    which: 'hire' | 'consent';
+    text: string;
+    done: boolean;
+    h: number;
+  } | null>(null);
   let answeredTimer: ReturnType<typeof setTimeout> | undefined;
   let dockEl: HTMLElement | undefined = $state();
   let dockH = $state(0);
   /** True when the answer is shown in the dock; otherwise the caller says it. */
-  function markAnswered(which: 'hire' | 'consent', text: string, otherStays: boolean): boolean {
+  function markAnswered(
+    which: 'hire' | 'consent',
+    text: string,
+    done: boolean,
+    otherStays: boolean
+  ): boolean {
     clearTimeout(answeredTimer);
     const el = dockEl?.querySelector<HTMLElement>(
       which === 'hire' ? '.hyrbricka-toast' : '.consent-toast'
     );
-    answered = promptsAt === 'dock' && otherStays && el ? { which, text, h: el.offsetHeight } : null;
+    answered =
+      promptsAt === 'dock' && otherStays && el ? { which, text, done, h: el.offsetHeight } : null;
     if (answered) answeredTimer = setTimeout(() => (answered = null), 4000);
     return answered !== null;
   }
@@ -277,6 +294,11 @@
     if (!scroller || !docked) return;
     dockX = { left: scroller.getBoundingClientRect().left, width: scroller.clientWidth };
     scroller.style.scrollPaddingBottom = `${dockH + 8}px`;
+    // A control already focused from the keyboard stays clear as the dock comes or grows.
+    const f = document.activeElement;
+    if (f instanceof HTMLElement && wrapEl?.contains(f) && f.matches(':focus-visible')) {
+      f.scrollIntoView({ block: 'nearest' });
+    }
     return () => scroller.style.removeProperty('scroll-padding-bottom');
   });
 
@@ -774,15 +796,18 @@
     // Set replacement form — Assumption A8 (Svelte 5 mutation reactivity).
     returnedHiredCardNumbers = new Set([...returnedHiredCardNumbers, cardNumber]);
     const said = t('readout.hyrbricka.returnedConfirmed');
-    if (!markAnswered('hire', said, pendingConsentToast !== null)) toast(said);
-    pendingHyrbrickaToast = null;
+    // The server's own readout event may have closed this prompt before its
+    // answer came, and the next card's prompt may be open by now.
+    const open = pendingHyrbrickaToast?.cardNumber === cardNumber;
+    if (!(open && markAnswered('hire', said, true, pendingConsentToast !== null))) toast(said);
+    if (open) pendingHyrbrickaToast = null;
   }
 
   function onHyrbrickaDismiss(cardNumber: number): void {
     // Local dismissal — no server PATCH. The card stays open server-side;
     // the Set-based suppression keeps the toast from re-popping this session.
     returnedHiredCardNumbers = new Set([...returnedHiredCardNumbers, cardNumber]);
-    markAnswered('hire', t('readout.hyrbricka.dismissedLine'), pendingConsentToast !== null);
+    markAnswered('hire', t('readout.hyrbricka.dismissedLine'), false, pendingConsentToast !== null);
     pendingHyrbrickaToast = null;
   }
 
@@ -799,6 +824,7 @@
     markAnswered(
       'consent',
       t(action === 'confirmed' ? 'consent.confirmedLine' : 'consent.laterLine'),
+      action === 'confirmed',
       pendingHyrbrickaToast !== null
     );
     pendingConsentToast = null;
@@ -1033,10 +1059,12 @@
 
 {#snippet answeredLine()}
   <p class="answered" role="status" data-testid="prompt-answered" style:min-height="{answered?.h}px">
-    <Icon name="check" size={18} />
+    {#if answered?.done}<Icon name="check" size={18} />{/if}
     {answered?.text}
   </p>
 {/snippet}
+
+<svelte:window bind:innerWidth={windowW} />
 
 <div class="readout-wrap" bind:clientWidth={readoutW} bind:this={wrapEl}>
 <div class="readout" data-density={tweaks.density} data-testid="readout-view">
@@ -1080,9 +1108,32 @@
     </LatestReadCard>
   </div>
 
-  <aside class="ro-side">
+  <!-- Fixed at the bottom edge; here, so Tab reaches it after the read. -->
+  {#if docked}
+    <div
+      class="dock"
+      data-testid="prompt-dock"
+      style:left="{dockX.left}px"
+      style:width="{dockX.width}px"
+      bind:this={dockEl}
+      bind:clientHeight={dockH}
+    >
+      <!-- A new prompt takes its place back from an answered line. -->
+      {#if answered?.which === 'hire' && !pendingHyrbrickaToast}{@render answeredLine()}{/if}
+      {@render hirePrompt(true)}
+      {#if answered?.which === 'consent' && !pendingConsentToast}{@render answeredLine()}{/if}
+      {@render consentPrompt(true)}
+    </div>
+  {/if}
+
+  <aside
+    class="ro-side"
+    style:--rail-h="{promptsAt === 'rail' && (pendingConsentToast || pendingHyrbrickaToast)
+      ? railH
+      : 0}px"
+  >
     {#if promptsAt === 'rail' && (pendingConsentToast || pendingHyrbrickaToast)}
-      <div class="rail-prompts">{@render prompts()}</div>
+      <div class="rail-prompts" bind:clientHeight={railH}>{@render prompts()}</div>
     {/if}
     <RadioStatusPanel {competitionId} />
 
@@ -1177,21 +1228,6 @@
 {/if}
 </div>
 
-{#if docked}
-  <div
-    class="dock"
-    data-testid="prompt-dock"
-    style:left="{dockX.left}px"
-    style:width="{dockX.width}px"
-    bind:this={dockEl}
-    bind:clientHeight={dockH}
-  >
-    {#if answered?.which === 'hire'}{@render answeredLine()}{/if}
-    {@render hirePrompt(true)}
-    {#if answered?.which === 'consent'}{@render answeredLine()}{/if}
-    {@render consentPrompt(true)}
-  </div>
-{/if}
 
 {#if walkupCard !== null}
   <WalkupModal
@@ -1286,6 +1322,7 @@
     }
   }
   .ro-side {
+    --rail-h: 0px;
     display: flex;
     flex-direction: column;
     gap: 18px;
@@ -1299,7 +1336,8 @@
     bottom: 0;
     z-index: 3;
     box-sizing: border-box;
-    padding: 0 var(--pad);
+    /* Room at the bottom edge for the last button's focus ring. */
+    padding: 0 var(--pad) var(--space-2xs);
     background: var(--bg-elev);
     border-top: 1px solid var(--border-strong);
   }
@@ -1317,6 +1355,14 @@
     gap: var(--space-xs);
     margin: 0;
     font-size: var(--fs-label);
+  }
+  /* The prompts stick inside the shell's top padding (AppShell .content, at
+     most --space-lg): a control is lifted below them and that padding. */
+  .ro-side :global(:is(a, button, input, select, textarea, summary, [tabindex])) {
+    scroll-margin-top: calc(var(--rail-h) + var(--space-lg) + var(--space-xs));
+  }
+  .rail-prompts :global(*) {
+    scroll-margin-top: 0;
   }
   /* At the top of the rail, and still in view when the page is scrolled down. */
   .rail-prompts {
@@ -1482,7 +1528,7 @@
     right: max(24px, env(safe-area-inset-right));
     bottom: calc(var(--dock-h) + max(24px, env(safe-area-inset-bottom)));
     width: min(420px, calc(100vw - 32px));
-    max-height: calc(100vh - 48px);
+    max-height: calc(100vh - 48px - var(--dock-h));
     overflow-y: auto;
     display: flex;
     flex-direction: column;

@@ -5,7 +5,7 @@
 // read twice is one history row, the missing-starts panel recovers from a
 // failed load and counts what it sets, the reader status names its subject.
 import { test, expect, type Page } from '@playwright/test';
-import { seedCompetition, simulateRead } from './helpers/seed.ts';
+import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { prepareReadoutFrame, readoutSubscribed } from './helpers/readout.ts';
 import { mockMissingStarts, mockMissingStartsLoadError } from './helpers/missing-starts.ts';
 
@@ -61,6 +61,7 @@ for (const [width, height] of [
 // each: they cover nothing of the read, and the read never moves.
 for (const [width, height, scale] of [
   [1117, 625, 1.25],
+  [683, 490, 1],
   [683, 384, 1],
 ] as const) {
   test.describe(`docked prompts at ${width}×${height}`, () => {
@@ -105,6 +106,7 @@ for (const [width, height, scale] of [
       await page.getByTestId('hyrbricka-dismiss').click();
       const answered = page.getByTestId('prompt-answered');
       await expect(answered).toHaveText(/Ignorerad/);
+      await expect(answered.locator('svg'), 'a check only for what was done').toHaveCount(0);
       const shown = await page.evaluate(() => performance.now());
       expect((await later.boundingBox())!.y).toBeCloseTo(at.y, 0);
       await expect(answered).toHaveCount(0, { timeout: 6000 });
@@ -120,7 +122,7 @@ for (const [width, height, scale] of [
     test('a long note and contact still leave the read clear', async ({ page, request }) => {
       await prepareReadoutFrame(page, request, {
         contact_name: 'Hyr Hyrsson-Långnamnsdotter af Skogsbrynet',
-        note: 'Lämnas i kassan efter loppet, annars i postlådan vid klubbstugan på söndag kväll',
+        note: 'Lämnas i kassan efter loppet. '.repeat(20),
       });
       await expect(page.getByTestId('prompt-dock').getByTestId('hyrbricka-toast')).toBeVisible();
       await readIsClear(page);
@@ -168,7 +170,179 @@ for (const [width, height, scale] of [
   });
 }
 
+const competitionOf = (page: Page): string => new URL(page.url()).pathname.split('/')[2]!;
+
+test.describe('docked prompts as answers and reads come', () => {
+  test.use({ viewport: { width: 1117, height: 625 } });
+
+  test("a new prompt takes an answered line's place: the other prompt stays still", async ({
+    page,
+    request,
+  }) => {
+    await prepareReadoutFrame(page, request);
+    const ignore = page.getByTestId('hyrbricka-dismiss');
+    const at = (await ignore.boundingBox())!.y;
+    // Consent answered first: the hire line above does not drop into its place.
+    await page.getByTestId('consent-toast-dismiss').click();
+    await expect(page.getByTestId('prompt-answered')).toBeVisible();
+    expect((await ignore.boundingBox())!.y).toBeCloseTo(at, 0);
+    // Anna's consent prompt waited behind Cia's; her next read raises it.
+    await simulateRead(request, competitionOf(page), ANNA, [31, 32, 33, 34], { start: 12 * 3600 });
+    await expect(page.getByTestId('consent-confirmation-toast')).toContainText('Anna');
+    // At once, well inside the answered line's 4 s.
+    expect(await page.getByTestId('prompt-answered').count()).toBe(0);
+    expect((await ignore.boundingBox())!.y).toBeCloseTo(at, 0);
+  });
+
+  test('a late answer to a return leaves the next hired card open', async ({ page, request }) => {
+    const { competitionId: id } = await seedCompetition(request, { controls: 4 });
+    const classes = (await (
+      await request.get(`${BASE}/api/competitions/${id}/classes`)
+    ).json()) as {
+      classes: Array<{ id: string }>;
+    };
+    for (const card of [88_001, 88_002]) {
+      const made = await request.post(`${BASE}/api/competitors`, {
+        data: {
+          competition_id: id,
+          name: `Hyr ${card}`,
+          class_id: classes.classes[0]!.id,
+          card_number: card,
+          consent: true,
+          hired_card: true,
+          hired_contact: { name: null, phone: '0701234567', email: null, note: null },
+        },
+      });
+      expect(made.status(), await made.text()).toBe(201);
+    }
+    // The server sends its readout event before it answers the return.
+    await page.route('**/hired-cards/88001/return', async (route) => {
+      const res = await route.fetch();
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.fulfill({ response: res });
+    });
+    const subscribed = readoutSubscribed(page);
+    await page.goto(`/competition/${id}/readout`);
+    await subscribed;
+    const card = page.getByTestId('hyrbricka-toast').getByTestId('hyrbricka-card');
+    await simulateRead(request, id, 88_001, [31, 32, 33, 34]);
+    await expect(card).toContainText('88001');
+    await page.getByTestId('hyrbricka-return').click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId('toast'), 'closed by the event, not the answer').toHaveCount(0);
+    await simulateRead(request, id, 88_002, [31, 32, 33, 34]);
+    await expect(card).toContainText('88002');
+    await expect(page.getByTestId('toast')).toContainText('Brickan markerad som återlämnad');
+    await expect(card).toContainText('88002');
+  });
+
+  test('Tab reaches the dock right after the read', async ({ page, request }) => {
+    await prepareReadoutFrame(page, request);
+    await page.getByTestId('print-btn').focus();
+    let after = '';
+    for (let i = 0; i < 10 && !after; i++) {
+      await page.keyboard.press('Tab');
+      after = await page.evaluate(() => {
+        const f = document.activeElement;
+        if (!f || f.closest('[data-testid=latest-read]')) return '';
+        return f.closest('[data-testid=prompt-dock]') ? 'dock' : (f.textContent ?? '?').trim();
+      });
+    }
+    expect(after).toBe('dock');
+  });
+
+  test('contact details in the bar are text, not small links', async ({ page, request }) => {
+    await prepareReadoutFrame(page, request, { contact_phone: '' });
+    const dock = page.getByTestId('prompt-dock');
+    await expect(dock.getByTestId('hyrbricka-contact-email')).toHaveText('hyr@example.test');
+    await expect(dock.locator('a')).toHaveCount(0);
+  });
+});
+
+test.describe('docked prompts at 683×384, focus and errors', () => {
+  test.use({ viewport: { width: 683, height: 384 } });
+
+  test('a control focused from the keyboard stays clear when a prompt comes', async ({
+    page,
+    request,
+  }) => {
+    await prepareReadoutFrame(page, request);
+    await page.getByTestId('hyrbricka-dismiss').click();
+    await page.getByTestId('consent-toast-dismiss').click();
+    await expect(page.getByTestId('prompt-dock')).toHaveCount(0);
+    // The print button stays the same element and in the same place when Anna is read again.
+    const toggle = page.getByTestId('print-btn');
+    await toggle.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    expect(await toggle.evaluate((e) => e.matches(':focus-visible'))).toBe(true);
+    // Its bottom edge at 380 of 384: where the dock will be.
+    const b = (await toggle.boundingBox())!;
+    await page.locator('.content').evaluate((c, by) => (c.scrollTop += by), b.y + b.height - 380);
+    await simulateRead(request, competitionOf(page), ANNA, [31, 32, 33, 34], { start: 12 * 3600 });
+    const dock = page.getByTestId('prompt-dock');
+    await expect(dock.getByTestId('consent-confirmation-toast')).toBeVisible();
+    expect(await toggle.evaluate((e) => e === document.activeElement)).toBe(true);
+    await expect
+      .poll(async () => overlaps((await toggle.boundingBox())!, (await dock.boundingBox())!))
+      .toBe(false);
+  });
+
+  test('a failed consent answer shows its error, also under three lines of text', async ({
+    page,
+    request,
+  }) => {
+    await page.route('**/api/competitions/*/competitors', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { competitors: Array<{ name: string }> };
+      for (const c of body.competitors) {
+        if (c.name === 'Cia Carlsson')
+          c.name = 'Cia Carlsson-Långnamnsdotter af Skogsbrynet och Ängen';
+      }
+      await route.fulfill({ response: res, json: body });
+    });
+    await prepareReadoutFrame(page, request);
+    await page.route('**/api/competitors/*', (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({ status: 500, json: { error: 'boom' } })
+        : route.fallback()
+    );
+    await page.getByTestId('consent-toast-confirm').click();
+    const err = page.getByTestId('consent-toast-error');
+    await expect(err).toHaveRole('alert');
+    const seen = await err.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + 4, r.top + r.height / 2);
+      return at !== null && e.contains(at);
+    });
+    expect(seen, 'the error is on screen, not clipped').toBe(true);
+  });
+});
+
 // The operator may have scrolled down to the receipt when a prompt arrives.
+test('a history row reached with Tab is not under the prompts in the rail', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await prepareReadoutFrame(page, request);
+  const content = page.locator('.content');
+  await content.evaluate((c) => (c.scrollTop = c.scrollHeight));
+  await page.getByTestId('hyrbricka-return').focus();
+  const rail = page.locator('.rail-prompts');
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab');
+    const f = page.locator(':focus');
+    if (await f.evaluate((e) => !!e.closest('.ro-side') && !e.closest('.rail-prompts'))) {
+      const b = (await f.boundingBox())!;
+      expect(
+        overlaps(b, (await rail.boundingBox())!),
+        `${JSON.stringify(b)} under the prompts`
+      ).toBe(false);
+    }
+  }
+});
+
 test('a prompt that arrives while the page is scrolled down is in view at 1366×768', async ({
   page,
   request,

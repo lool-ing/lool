@@ -69,10 +69,10 @@
     <p class="body">
       {t('consent.body', { name: competitorName, className })}
     </p>
-    {#if error}
-      <p class="err" data-testid="consent-toast-error">{error}</p>
-    {/if}
   </div>
+  {#if error}
+    <p class="err" role="alert" data-testid="consent-toast-error">{error}</p>
+  {/if}
   <div class="actions">
     <Button
       variant="ghost"
@@ -153,20 +153,31 @@
   .compact .body {
     color: var(--fg);
   }
-  /* A short window (a laptop at 200 % zoom): both lines fit under the read's
-     meta line. Three lines at most; the whole text stays in the prompt's
-     accessible description, . */
+  /* A failed answer gets a line of its own, below the clamped text. */
+  .compact .actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .compact .err {
+    grid-column: 1 / -1;
+  }
+  /* Three lines at most, so the bar never reaches the read; a screen reader
+     still reads the whole text. */
+  .compact .text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  /* A short window (a laptop at 200 % zoom): tighter, so both lines fit under
+     the read's meta line. */
   @media (max-height: 480px) {
     .compact {
       min-height: 0;
       padding: 2px 0;
     }
     .compact .text {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 3;
-      line-clamp: 3;
-      overflow: hidden;
       line-height: 18px;
     }
   }
