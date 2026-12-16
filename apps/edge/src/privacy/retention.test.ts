@@ -20,7 +20,8 @@ import { openDatabase, type DbHandle } from '../db/index.ts';
 import { ensureNodeId } from '../db/node-id.ts';
 import { competitions, classes, competitors, events, hiredCards } from '../db/schema.ts';
 import { insertEvent } from '../si/eventInserter.ts';
-import { scheduleDailyRetention, formatLocalDate } from './retention.ts';
+import { scheduleDailyRetention } from './retention.ts';
+import { formatLocalDate } from '../localDate.ts';
 import { buildServer } from '../server.ts';
 
 interface Ctx {
@@ -388,7 +389,7 @@ describe('scheduleDailyRetention', () => {
     assert.equal(payload.competitor_id, competitorId);
   });
 
-  test('test 6: transient failure at midnight retries runOnce after 1h, not the next midnight', async () => {
+  test('test 6: transient failure at start retries runOnce after 1h, not the next midnight', async () => {
     // Seed an old competition so a successful runOnce produces a scrub.
     seedCompetition(ctx, {
       id: 'comp-retry',
@@ -427,14 +428,13 @@ describe('scheduleDailyRetention', () => {
       testClock: fixedClock,
     });
     try {
-      // Advance 30 min → local midnight. runOnce throws; retry arms 1h timer.
-      currentNow += 30 * 60 * 1000;
-      mock.timers.tick(30 * 60 * 1000);
+      // The start-up run fires on the first tick and throws; retry arms a 1h timer.
+      mock.timers.tick(0);
       // Drain microtasks so the catch handler installs the retry timer.
       for (let i = 0; i < 5; i++) await new Promise<void>((r) => setImmediate(r));
       // First attempt: the thrower stub fires once on the competitors UPDATE
       // and throws — runOnce aborts before reaching the hired_cards UPDATE.
-      assert.equal(updateCalls, 1, 'first attempt fired at midnight');
+      assert.equal(updateCalls, 1, 'first attempt fired at start');
 
       // Advance 1h. The retry must invoke runOnce again (not skip a day).
       // a successful runOnce makes TWO update calls
@@ -714,6 +714,35 @@ describe('scheduleDailyRetention', () => {
         .where(eq(hiredCards.cardNumber, 55555))
         .get();
       assert.equal(hc?.contactPhone, null);
+    } finally {
+      retention.stop();
+    }
+  });
+
+  test('start scrubs an expired competition without waiting for midnight', async () => {
+    seedCompetition(ctx, {
+      id: 'comp-start',
+      date: '2026-03-01',
+      competitorName: 'Start Person',
+      club: 'Start IK',
+      cardNumber: 998,
+    });
+    const retention = scheduleDailyRetention(ctx.handle, {
+      retentionDays: 30,
+      testClock: { now: () => FIXED_NOW },
+    });
+    try {
+      const get = () =>
+        ctx.handle.db
+          .select()
+          .from(competitors)
+          .where(eq(competitors.id, 'competitor-comp-start'))
+          .get();
+      const deadline = Date.now() + 2000;
+      while (get()?.name !== 'Anonymiserad' && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.equal(get()?.name, 'Anonymiserad');
     } finally {
       retention.stop();
     }
