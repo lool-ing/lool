@@ -66,7 +66,8 @@ export const test = base.extend<{ expectedErrors: RegExp | undefined; failOnErro
         );
       });
       await use();
-      await Promise.all(answers);
+      // An answer judged here may arrive while an earlier one is awaited.
+      for (let i = 0; i < answers.length; i++) await answers[i];
       expect(errors, 'console errors, page errors and failed requests').toEqual([]);
     },
     { auto: true },
