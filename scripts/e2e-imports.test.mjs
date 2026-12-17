@@ -25,6 +25,8 @@ const DIRECT = new RegExp(
   ].join('|'),
   'm'
 );
+// Comments go first: a `;` in one would end an import early.
+const code = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 // What Playwright loads as a spec or a module of one.
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
@@ -40,18 +42,19 @@ test('the check sees every way to take test from @playwright/test', () => {
     "const [{ test }] = await Promise.all([import('@playwright/test'), import('./a.js')]);",
     "const { test } = await import('@playwright/test').catch(report);",
     "const { test } = await import('@playwright/test').finally(done);",
+    'import {\n  test, // the fixture; not ours\n  expect,\n} from "@playwright/test";',
   ])
-    assert.match(direct, DIRECT);
+    assert.match(code(direct), DIRECT);
   for (const fine of [
     "import type { Page } from '@playwright/test';",
     "import { test } from './helpers/test.ts';\nconst r: import('@playwright/test').Request = x;",
   ])
-    assert.doesNotMatch(fine, DIRECT);
+    assert.doesNotMatch(code(fine), DIRECT);
 });
 
 test('e2e specs and helpers take test and expect from the shared fixture', () => {
   const direct = readdirSync(E2E, { recursive: true, encoding: 'utf8' })
     .filter((f) => SOURCE.test(f) && !OWN.has(f))
-    .filter((f) => DIRECT.test(readFileSync(path.join(E2E, f), 'utf8')));
+    .filter((f) => DIRECT.test(code(readFileSync(path.join(E2E, f), 'utf8'))));
   assert.deepEqual(direct, [], 'import from ./helpers/test.ts instead');
 });
