@@ -14,13 +14,14 @@ const E2E = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../tests
 // The fixture itself, and the setup that runs before any test.
 const OWN = new Set(['helpers/test.ts', 'global-setup.ts']);
 // A value import or re-export, a require, or any dynamic import but a type
-// reference: `import type` and `import('@playwright/test').Page` are fine.
+// reference: `import type` and `import('@playwright/test').Page` (a type is
+// capitalised, a method such as then or catch is not) are fine.
 const PW = String.raw`\s*['"]@playwright\/test['"]\s*`;
 const DIRECT = new RegExp(
   [
     String.raw`^(import|export)(?!\s+type\b)[^;]*?\bfrom${PW}`,
     String.raw`\brequire\(${PW}\)`,
-    String.raw`\bimport\(${PW}\)(?!\.(?!then\b)[A-Za-z_$])`,
+    String.raw`\bimport\(${PW}\)(?!\.[A-Z])`,
   ].join('|'),
   'm'
 );
@@ -37,6 +38,8 @@ test('the check sees every way to take test from @playwright/test', () => {
     "const { test } = await import('@playwright/test');",
     "import('@playwright/test').then(({ test }) => test('x', () => {}));",
     "const [{ test }] = await Promise.all([import('@playwright/test'), import('./a.js')]);",
+    "const { test } = await import('@playwright/test').catch(report);",
+    "const { test } = await import('@playwright/test').finally(done);",
   ])
     assert.match(direct, DIRECT);
   for (const fine of [
