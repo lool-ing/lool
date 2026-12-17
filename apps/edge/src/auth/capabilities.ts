@@ -13,7 +13,7 @@ export const EVENT_CODE_ROLES = ['registration', 'secretariat'] as const;
 export type EventCodeRole = (typeof EVENT_CODE_ROLES)[number];
 
 /** `METHOD route` a registration code may use. */
-const REGISTRATION_MAY = new Set([
+export const REGISTRATION_MAY: ReadonlySet<string> = new Set([
   'POST /api/competitors',
   'PATCH /api/competitors/:id',
   'PATCH /api/competitors/:id/profile',

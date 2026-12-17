@@ -271,7 +271,7 @@ export default async function registerEventorRoutes(app: FastifyInstance): Promi
   });
 
   // Fetch the register, also a fresh one: "Uppdatera" and a saved key.
-  // Operator machine only (server.ts OPERATOR_ONLY_WRITES). Replies at once;
+  // Operator machine only (OPERATOR_ONLY_WRITES in auth/gate.ts). Replies at once;
   // the status line follows the fetch.
   app.post('/api/eventor/refresh', async (_req, reply) => {
     const eventor = app.loolEventor;

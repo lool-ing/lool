@@ -113,7 +113,7 @@ function meosSettings(app: FastifyInstance): {
 }
 
 export default async function registerSettingsRoutes(app: FastifyInstance): Promise<void> {
-  // Operator machine only, like the PUT (server.ts OPERATOR_ONLY_WRITES):
+  // Operator machine only, like the PUT (OPERATOR_ONLY_WRITES in auth/gate.ts):
   // the flags tell the LAN whether /mip and /mop are open. The write gate
   // covers writes only, so the GET checks here.
   app.get('/api/settings/meos', async (req, reply) => {

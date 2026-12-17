@@ -88,6 +88,7 @@ import registerAccessRoute, { EVENT_CODE_COOKIE } from './routes/access.ts';
 import { LOGGER_REDACT_OPTIONS, LOGGER_SERIALIZERS } from './log/redact.ts';
 import { verifyCookie } from './auth/event-code.ts';
 import { roleMay } from './auth/capabilities.ts';
+import { PUBLIC_READS, isOperatorOnly } from './auth/gate.ts';
 import { createHostGuard, DEV_ORIGINS, type HostGuard } from './auth/host-origin.ts';
 import { getOrCreateSigningSecret } from './routes/event-codes.ts';
 import wsPlugin from './ws/index.ts';
@@ -484,24 +485,6 @@ export async function buildServer(opts: BuildServerOpts = {}): Promise<FastifyIn
       return undefined;
     };
 
-    // Install- and session-level writes with no competition of their own:
-    // API keys, fetching the Eventor register, which competition SI reads go
-    // to, creating competitions. Only
-    // the operator machine may make them; a helper's event code is scoped to
-    // one competition and never reaches these. The LOOL_DEV tools under
-    // /api/__dev/ and /api/__admin/ (simulated reads, backup, retention,
-    // Eventor refresh) are operator-only too: run-local.sh enables them by
-    // default on a LAN bind.
-    const OPERATOR_ONLY_WRITES = new Set([
-      '/api/settings/integrations',
-      '/api/settings/meos',
-      '/api/sessions/active-competition',
-      '/api/sessions/reconnect-bridge',
-      '/api/competitions',
-      '/api/competitions/from-wizard',
-      '/api/eventor/refresh',
-    ]);
-
     /** The event-code cookie in a Cookie header, not yet verified. */
     const codeCookie = (header: string | undefined): string | undefined =>
       header
@@ -535,40 +518,14 @@ export async function buildServer(opts: BuildServerOpts = {}): Promise<FastifyIn
       return !!payload && activeCode(payload) !== undefined;
     });
 
-    // Reads from the LAN (ADR-0007): every /api GET is a staff read and
-    // needs a code (either role) or the operator machine, unless listed
-    // here. A new route is therefore staff until someone decides it is
-    // public. These are what the public screens (results, speaker) and every
-    // screen's chrome load; their names go through publicIdentity(). /mip
-    // (MeOS password) and /ws (ws/index.ts) check their own.
-    const PUBLIC_READS = new Set([
-      '/api/health',
-      '/api/bridge/status',
-      '/api/sessions/active-competition',
-      '/api/competitions',
-      '/api/competitions/:id',
-      '/api/competitions/:id/results',
-      '/api/competitions/:id/speaker',
-      '/api/competitions/:id/reset-race/undo',
-      // ADR-0019: who may guess, for the public pre-guess form.
-      '/api/competitions/:id/guess-entrants',
-      '/api/competitions/:id/guess-results',
-      '/api/competitions/:id/fika-board',
-      '/api/maskot',
-    ]);
-
     app.addHook('preHandler', async (request, reply) => {
       const routeUrl = request.routeOptions.url ?? '';
       const method = request.method.toUpperCase();
       const read = method === 'GET' || method === 'HEAD';
       if (read && (!routeUrl.startsWith('/api/') || PUBLIC_READS.has(routeUrl))) return;
       if (!read && !['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) return;
-      const operatorOnly =
-        OPERATOR_ONLY_WRITES.has(routeUrl) ||
-        // Only this method: a helper may still change the competition.
-        (method === 'DELETE' && routeUrl === '/api/competitions/:id') ||
-        routeUrl.startsWith('/api/__dev/') ||
-        routeUrl.startsWith('/api/__admin/');
+      // The lists and rules are in auth/gate.ts (ADR-0007).
+      const operatorOnly = isOperatorOnly(method, routeUrl);
       // null: a read with no competition of its own; any active code will do.
       const routeCompetitionId: string | null | undefined =
         gatedCompetitionId(

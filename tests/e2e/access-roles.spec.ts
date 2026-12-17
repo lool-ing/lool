@@ -5,8 +5,9 @@
 // may not use a screen is sent to the code form, never the error page, a
 // raw error code or "Något gick fel". The e2e browser is on loopback, the
 // operator machine, so the other roles are played by answering /api and the
-// readout channel the way the edge's gate answers them; the gate itself is
-// tested in apps/edge (routes/access.test.ts, auth/roles.test.ts). Every
+// readout channel the way the edge's gate answers them, from the gate's own
+// lists (apps/edge/src/auth); the gate itself is tested in apps/edge
+// (routes/access.test.ts, auth/roles.test.ts). Every
 // screen under apps/web/src/routes is a row, so a new screen fails here
 // until it has one.
 
@@ -15,53 +16,34 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from './helpers/test.ts';
 import { BASE, seedCompetition } from './helpers/seed.ts';
+// The gate's own lists and rules (ADR-0007), so the played gate follows it.
+import {
+  PUBLIC_READS,
+  OPERATOR_ONLY_WRITES,
+  isOperatorOnly,
+} from '../../apps/edge/src/auth/gate.ts';
+import { REGISTRATION_MAY, roleMay } from '../../apps/edge/src/auth/capabilities.ts';
 
 const ROUTES_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../apps/web/src/routes'
 );
 
-/** A copy of PUBLIC_READS in apps/edge/src/server.ts: what a device without
- * a code may still read. */
-const PUBLIC_READS = [
-  '/api/health',
-  '/api/bridge/status',
-  '/api/sessions/active-competition',
-  '/api/competitions',
-  '/api/competitions/:id',
-  '/api/competitions/:id/results',
-  '/api/competitions/:id/speaker',
-  '/api/competitions/:id/reset-race/undo',
-  '/api/competitions/:id/guess-entrants',
-  '/api/competitions/:id/guess-results',
-  '/api/competitions/:id/fika-board',
-  '/api/maskot',
-].map((r) => new RegExp(`^${r.replaceAll(':id', '[^/]+')}$`));
+/** A route pattern (`/api/competitions/:id`) as a RegExp for a concrete path. */
+const pattern = (route: string): RegExp => new RegExp(`^${route.replace(/:\w+/g, '[^/]+')}$`);
 
-/** What only the operator machine may do, whatever the method or code: a
- * copy of OPERATOR_ONLY_WRITES and the rules beside it in server.ts. */
-const OPERATOR_ONLY = [
-  '/api/settings/integrations',
-  '/api/settings/meos',
-  '/api/sessions/active-competition',
-  '/api/sessions/reconnect-bridge',
-  '/api/competitions',
-  '/api/competitions/from-wizard',
-  '/api/eventor/refresh',
-].map((r) => new RegExp(`^[A-Z]+ ${r}$`));
-OPERATOR_ONLY.push(/^DELETE \/api\/competitions\/[^/]+$/, /^[A-Z]+ \/api\/__(dev|admin)\//);
+/** Every route pattern the gate names, static ones first, as Fastify matches. */
+const ROUTES = [
+  ...new Set([
+    ...PUBLIC_READS,
+    ...OPERATOR_ONLY_WRITES,
+    ...[...REGISTRATION_MAY].map((r) => r.split(' ')[1]!),
+  ]),
+].sort((a, b) => Number(a.includes(':')) - Number(b.includes(':')));
 
-/** What a registration code may write, and the fields of those bodies that
- * still need the secretariat: a copy of apps/edge/src/auth/capabilities.ts. */
-const REGISTRATION_MAY: Array<[RegExp, string[]]> = [
-  ['POST /api/competitors', ['lose_result']],
-  ['PATCH /api/competitors/:id', []],
-  ['PATCH /api/competitors/:id/profile', ['protected', 'class_id', 'lose_result']],
-  ['POST /api/competitions/:id/card-binds/undo', ['lose_result']],
-  ['PATCH /api/competitions/:id/hired-cards/:id', []],
-  ['PATCH /api/competitions/:id/hired-cards/:id/return', []],
-  ['POST /api/competitions/:id/print-receipt', []],
-].map(([r, f]) => [new RegExp(`^${(r as string).replaceAll(':id', '[^/]+')}$`), f as string[]]);
+/** The pattern the gate sees for a path, or the path when it names none. */
+const routeOf = (pathname: string): string =>
+  ROUTES.find((r) => pattern(r).test(pathname)) ?? pathname;
 
 type Role = 'no code' | 'code for another competition' | 'registration code';
 
@@ -77,8 +59,9 @@ function refusal(
   body: object | null
 ): string | undefined {
   const read = method === 'GET' || method === 'HEAD';
-  if (read && PUBLIC_READS.some((r) => r.test(pathname))) return undefined;
-  if (OPERATOR_ONLY.some((r) => r.test(`${method} ${pathname}`))) return 'operator_only';
+  const route = routeOf(pathname);
+  if (read && PUBLIC_READS.has(route)) return undefined;
+  if (isOperatorOnly(method, route)) return 'operator_only';
   // Helper codes are made on the operator machine only (event-codes.ts).
   if (/^\/api\/competitions\/[^/]+\/event-codes/.test(pathname))
     return role === 'no code' && read ? 'event_code_required' : 'localhost_required';
@@ -86,10 +69,7 @@ function refusal(
   if (!read && target === undefined) return undefined;
   if (role === 'no code') return 'event_code_required';
   if (target !== undefined && target !== codeFor) return 'cookie_competition_mismatch';
-  if (read) return undefined;
-  const may = REGISTRATION_MAY.find(([r]) => r.test(`${method} ${pathname}`));
-  const fields = Object.keys(body ?? {});
-  return may && !may[1].some((f) => fields.includes(f)) ? undefined : 'secretariat_required';
+  return roleMay('registration', method, route, body) ? undefined : 'secretariat_required';
 }
 
 /** The competition a request is for: its path, a new entry's body, or the
