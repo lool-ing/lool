@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const E2E = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../tests/e2e');
 // The fixture itself, and the setup that runs before any test.
-const OWN = new Set(['helpers/test.ts', 'global-setup.ts']);
+const OWN = new Set([path.join('helpers', 'test.ts'), 'global-setup.ts']);
 // A value import or re-export, a require, or any dynamic import but a type
 // reference: `import type` and `import('@playwright/test').Page` (a type is
 // capitalised, a method such as then or catch is not) are fine.
