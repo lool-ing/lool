@@ -13,12 +13,30 @@ import { fileURLToPath } from 'node:url';
 const E2E = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../tests/e2e');
 // The fixture itself, and the setup that runs before any test.
 const OWN = new Set(['helpers/test.ts', 'global-setup.ts']);
-// A value import; `import type` and inline type references are fine.
-const DIRECT = /^import(?!\s+type\b)[^;]*from '@playwright\/test'/m;
+// A value import or re-export; `import type` and inline type references
+// are fine.
+const DIRECT = /^(import|export)(?!\s+type\b)[^;]*?\bfrom\s*['"]@playwright\/test['"]/m;
+// What Playwright loads as a spec or a module of one.
+const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+
+test('the check sees every way to take test from @playwright/test', () => {
+  for (const direct of [
+    "import { test } from '@playwright/test';",
+    'import { test, expect } from "@playwright/test";',
+    "import {\n  test,\n  type Page,\n} from\n  '@playwright/test';",
+    "export { test, expect } from '@playwright/test';",
+  ])
+    assert.match(direct, DIRECT);
+  for (const fine of [
+    "import type { Page } from '@playwright/test';",
+    "import { test } from './helpers/test.ts';\nconst r: import('@playwright/test').Request = x;",
+  ])
+    assert.doesNotMatch(fine, DIRECT);
+});
 
 test('e2e specs and helpers take test and expect from the shared fixture', () => {
   const direct = readdirSync(E2E, { recursive: true, encoding: 'utf8' })
-    .filter((f) => f.endsWith('.ts') && !OWN.has(f))
+    .filter((f) => SOURCE.test(f) && !OWN.has(f))
     .filter((f) => DIRECT.test(readFileSync(path.join(E2E, f), 'utf8')));
   assert.deepEqual(direct, [], 'import from ./helpers/test.ts instead');
 });
