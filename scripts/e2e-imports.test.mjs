@@ -13,9 +13,19 @@ import { fileURLToPath } from 'node:url';
 const E2E = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../tests/e2e');
 // The fixture itself, and the setup that runs before any test.
 const OWN = new Set(['helpers/test.ts', 'global-setup.ts']);
-// A value import or re-export; `import type` and inline type references
-// are fine.
-const DIRECT = /^(import|export)(?!\s+type\b)[^;]*?\bfrom\s*['"]@playwright\/test['"]/m;
+// A value import or re-export, a require, or a dynamic import that is
+// awaited or used; `import type` and inline type references
+// (`import('@playwright/test').Page`) are fine.
+const PW = String.raw`\s*['"]@playwright\/test['"]\s*`;
+const DIRECT = new RegExp(
+  [
+    String.raw`^(import|export)(?!\s+type\b)[^;]*?\bfrom${PW}`,
+    String.raw`\brequire\(${PW}\)`,
+    String.raw`\bawait\s+import\(${PW}\)`,
+    String.raw`\bimport\(${PW}\)\s*\.then\b`,
+  ].join('|'),
+  'm'
+);
 // What Playwright loads as a spec or a module of one.
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
@@ -25,6 +35,9 @@ test('the check sees every way to take test from @playwright/test', () => {
     'import { test, expect } from "@playwright/test";',
     "import {\n  test,\n  type Page,\n} from\n  '@playwright/test';",
     "export { test, expect } from '@playwright/test';",
+    "const { test } = require('@playwright/test');",
+    "const { test } = await import('@playwright/test');",
+    "import('@playwright/test').then(({ test }) => test('x', () => {}));",
   ])
     assert.match(direct, DIRECT);
   for (const fine of [
