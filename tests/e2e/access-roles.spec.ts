@@ -168,12 +168,14 @@ const STAFF = {
 const PUBLIC = { 'no code': 'open' } as const;
 
 /** A screen: the test id it shows when it works, what a role refused
- * something there gets (a role left out is refused nothing there), and the
- * refusals it may meet while it works, as the screen does without them. */
+ * something there gets (a role left out is refused nothing there), the
+ * refusals it may meet while it works, as the screen does without them, and
+ * an alert it may show whoever opens it. */
 interface Screen {
   shows: string;
   roles: Partial<Record<Role, Outcome>>;
   doesWithout?: RegExp;
+  mayAlert?: RegExp;
 }
 
 const SCREENS: Record<string, Screen> = {
@@ -184,7 +186,7 @@ const SCREENS: Record<string, Screen> = {
     shows: 'settings-view',
     roles: { 'no code': 'login', 'registration code': 'open' },
   },
-  // Goes on to the readout, and the import to the runners with its sheet.
+  // Goes on to the readout, and the import to the runners with its sheet open.
   '/competition/[id]': { shows: 'readout-view', roles: STAFF },
   '/competition/[id]/eventor-publish': { shows: 'eventor-publish-view', roles: STAFF },
   '/competition/[id]/export': { shows: 'export-view', roles: STAFF },
@@ -194,9 +196,15 @@ const SCREENS: Record<string, Screen> = {
     roles: PUBLIC,
     doesWithout: /^GET \S+\/prognos\/fika → event_code_required$/,
   },
-  '/competition/[id]/gissa': { shows: 'guess-desk', roles: STAFF },
+  // Says so when the reader sends reads to another competition, which the
+  // other specs choose.
+  '/competition/[id]/gissa': {
+    shows: 'guess-desk',
+    roles: STAFF,
+    mayAlert: /^Läsaren skickar inte hit\./,
+  },
   '/competition/[id]/hyrbrickor': { shows: 'hyrbrickor-view', roles: STAFF },
-  '/competition/[id]/import': { shows: 'runners-view', roles: STAFF },
+  '/competition/[id]/import': { shows: 'import-runners-view', roles: STAFF },
   '/competition/[id]/info': { shows: 'competition-info', roles: STAFF },
   '/competition/[id]/klockor': { shows: 'clocks-view', roles: STAFF },
   '/competition/[id]/kontroll': { shows: 'prerace-view', roles: STAFF },
@@ -293,7 +301,7 @@ test.describe('a role that may not use a screen', () => {
     ({ id } = (await res.json()) as { id: string });
   });
 
-  for (const [screen, { shows, roles, doesWithout }] of Object.entries(SCREENS)) {
+  for (const [screen, { shows, roles, doesWithout, mayAlert }] of Object.entries(SCREENS)) {
     for (const [role, outcome] of Object.entries(roles) as Array<[Role, Outcome]>) {
       const known = KNOWN[`${screen} ${role}`];
       const title = `${screen} with ${role}: ${outcome}${known ? ` (fails, ${known})` : ''}`;
@@ -311,7 +319,10 @@ test.describe('a role that may not use a screen', () => {
         } else {
           await expect(page.getByTestId(shows)).toBeVisible();
           await page.waitForLoadState('networkidle');
-          await expect(page.getByRole('alert')).toHaveCount(0);
+          // Still there once its requests are answered, not sent on to /access.
+          await expect(page.getByTestId(shows)).toBeVisible();
+          const alerts = page.getByRole('alert');
+          await expect(mayAlert ? alerts.filter({ hasNotText: mayAlert }) : alerts).toHaveCount(0);
           // Mocked refusals are not the fixture's to judge: each must be one
           // the screen does without.
           const unexpected = refused.filter((r) => !HELPER_SYNC.test(r) && !doesWithout?.test(r));
