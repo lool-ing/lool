@@ -95,8 +95,10 @@ async function targetOf(
   return id;
 }
 
-/** Answer /api and the readout channel as the edge answers `role`. */
-async function play(page: Page, role: Role, id: string): Promise<void> {
+/** Answer /api and the readout channel as the edge answers `role`; what it
+ * refused is in the returned list, as `METHOD path → error`. */
+async function play(page: Page, role: Role, id: string): Promise<string[]> {
+  const refused: string[] = [];
   // The code's competition: another one's code reads none of `id`.
   const codeFor = role === 'code for another competition' ? `not ${id}` : id;
   await page.route(
@@ -109,7 +111,10 @@ async function play(page: Page, role: Role, id: string): Promise<void> {
       const body = json ? (req.postDataJSON() as object | null) : null;
       const target = await targetOf(page, id, pathname, body);
       const error = refusal(role, codeFor, req.method(), pathname, target, body);
-      if (error) return route.fulfill({ status: 403, json: { error } });
+      if (error) {
+        refused.push(`${req.method()} ${pathname} → ${error}`);
+        return route.fulfill({ status: 403, json: { error } });
+      }
       // The home screen offers a delete to the operator machine alone.
       if (req.method() !== 'GET' || pathname !== '/api/competitions') return route.continue();
       if (new URL(req.frame().url()).pathname !== '/') return route.continue();
@@ -127,6 +132,7 @@ async function play(page: Page, role: Role, id: string): Promise<void> {
     const refuse = (c: string): boolean => {
       if (!c.startsWith('readout:') || (role !== 'no code' && c === `readout:${codeFor}`))
         return false;
+      refused.push(`WS ${c} → event_code_required`);
       ws.send(
         JSON.stringify({ type: 'error', channel: c, payload: { error: 'event_code_required' } })
       );
@@ -145,6 +151,7 @@ async function play(page: Page, role: Role, id: string): Promise<void> {
       else if (!(msg.type === 'subscribe' && msg.channel && refuse(msg.channel))) server.send(raw);
     });
   });
+  return refused;
 }
 
 /** 'login': sent to /access to enter a code. 'open': the screen works. */
@@ -152,35 +159,60 @@ type Outcome = 'login' | 'open';
 const STAFF = { 'no code': 'login', 'code for another competition': 'login' } as const;
 const PUBLIC = { 'no code': 'open' } as const;
 
-/** Each screen by route id, and what a role refused something there gets.
- * A role left out is refused nothing on that screen. */
-const SCREENS: Record<string, Partial<Record<Role, Outcome>>> = {
-  '/': PUBLIC,
-  '/access': PUBLIC,
+/** A screen: the test id it shows when it works, what a role refused
+ * something there gets (a role left out is refused nothing there), and the
+ * refusals it may meet while it works, as the screen does without them. */
+interface Screen {
+  shows: string;
+  roles: Partial<Record<Role, Outcome>>;
+  doesWithout?: RegExp;
+}
+
+const SCREENS: Record<string, Screen> = {
+  '/': { shows: 'comp-grid', roles: PUBLIC },
+  '/access': { shows: 'access-view', roles: PUBLIC },
   // A helper may open the settings; only the operator machine may change them.
-  '/installningar': { 'no code': 'login', 'registration code': 'open' },
-  '/competition/[id]': STAFF,
-  '/competition/[id]/eventor-publish': STAFF,
-  '/competition/[id]/export': STAFF,
-  '/competition/[id]/fika': PUBLIC,
-  '/competition/[id]/gissa': STAFF,
-  '/competition/[id]/hyrbrickor': STAFF,
-  '/competition/[id]/import': STAFF,
-  '/competition/[id]/info': STAFF,
-  '/competition/[id]/klockor': STAFF,
-  '/competition/[id]/kontroll': STAFF,
-  '/competition/[id]/kvar-i-skogen': STAFF,
-  '/competition/[id]/lottning': STAFF,
-  '/competition/[id]/prisutdelning': STAFF,
-  '/competition/[id]/prognos': STAFF,
-  '/competition/[id]/readout': STAFF,
-  '/competition/[id]/registration': STAFF,
-  '/competition/[id]/results': PUBLIC,
-  '/competition/[id]/runners': STAFF,
-  '/competition/[id]/speaker': PUBLIC,
-  '/competition/[id]/storskarm': PUBLIC,
-  '/competition/[id]/storskarm/oversikt': PUBLIC,
+  '/installningar': {
+    shows: 'settings-view',
+    roles: { 'no code': 'login', 'registration code': 'open' },
+  },
+  // Goes on to the readout, and the import to the runners with its sheet.
+  '/competition/[id]': { shows: 'readout-view', roles: STAFF },
+  '/competition/[id]/eventor-publish': { shows: 'eventor-publish-view', roles: STAFF },
+  '/competition/[id]/export': { shows: 'export-view', roles: STAFF },
+  // The paces are staff; the board says where to enter a code.
+  '/competition/[id]/fika': {
+    shows: 'fika-desk',
+    roles: PUBLIC,
+    doesWithout: /^GET \S+\/prognos\/fika → event_code_required$/,
+  },
+  '/competition/[id]/gissa': { shows: 'guess-desk', roles: STAFF },
+  '/competition/[id]/hyrbrickor': { shows: 'hyrbrickor-view', roles: STAFF },
+  '/competition/[id]/import': { shows: 'runners-view', roles: STAFF },
+  '/competition/[id]/info': { shows: 'competition-info', roles: STAFF },
+  '/competition/[id]/klockor': { shows: 'clocks-view', roles: STAFF },
+  '/competition/[id]/kontroll': { shows: 'prerace-view', roles: STAFF },
+  '/competition/[id]/kvar-i-skogen': { shows: 'kvariskov-view', roles: STAFF },
+  '/competition/[id]/lottning': { shows: 'lottning-view', roles: STAFF },
+  '/competition/[id]/prisutdelning': { shows: 'prize-giving', roles: STAFF },
+  '/competition/[id]/prognos': { shows: 'prognos', roles: STAFF },
+  '/competition/[id]/readout': { shows: 'readout-view', roles: STAFF },
+  '/competition/[id]/registration': { shows: 'registration-view', roles: STAFF },
+  // The missing starts are staff; the public screen shows the results alone.
+  '/competition/[id]/results': {
+    shows: 'results-view',
+    roles: PUBLIC,
+    doesWithout: /^GET \S+\/missing-starts → event_code_required$/,
+  },
+  '/competition/[id]/runners': { shows: 'runners-view', roles: STAFF },
+  '/competition/[id]/speaker': { shows: 'speaker-view', roles: PUBLIC },
+  '/competition/[id]/storskarm': { shows: 'guess-big-screen', roles: PUBLIC },
+  '/competition/[id]/storskarm/oversikt': { shows: 'ov-screen', roles: PUBLIC },
 };
+
+/** A helper device's layout posts the active competition, which only the
+ * operator machine may (#18). */
+const HELPER_SYNC = /^POST \/api\/sessions\/active-competition → operator_only$/;
 
 /** Cells that fail today, with the issue that fixes them. */
 const KNOWN: Record<string, string> = {
@@ -247,13 +279,13 @@ test.describe('a role that may not use a screen', () => {
     ({ id } = (await res.json()) as { id: string });
   });
 
-  for (const [screen, roles] of Object.entries(SCREENS)) {
+  for (const [screen, { shows, roles, doesWithout }] of Object.entries(SCREENS)) {
     for (const [role, outcome] of Object.entries(roles) as Array<[Role, Outcome]>) {
       const known = KNOWN[`${screen} ${role}`];
       const title = `${screen} with ${role}: ${outcome}${known ? ` (fails, ${known})` : ''}`;
       const tag = PHONE.includes(screen) ? ['@phone'] : [];
       (known ? test.fixme : test)(title, { tag }, async ({ page }) => {
-        await play(page, role, id);
+        const refused = await play(page, role, id);
         const url = screen.replace('[id]', id);
         await page.goto(url);
         if (outcome === 'login') {
@@ -263,9 +295,16 @@ test.describe('a role that may not use a screen', () => {
           // The code form offers the competition the screen was for.
           await expect(page.locator(`#access-comp option[value="${id}"]`)).toHaveCount(1);
         } else {
+          await expect(page.getByTestId(shows)).toBeVisible();
           await page.waitForLoadState('networkidle');
-          expect(new URL(page.url()).pathname).toBe(new URL(url, BASE).pathname);
           await expect(page.getByRole('alert')).toHaveCount(0);
+          // Mocked refusals are not the fixture's to judge: each must be one
+          // the screen does without.
+          const unexpected = refused.filter((r) => !HELPER_SYNC.test(r) && !doesWithout?.test(r));
+          expect(unexpected, 'refusals the screen should not meet').toEqual([]);
+          // The home screen offers a delete to the operator machine alone.
+          if (screen === '/')
+            await expect(page.getByRole('button', { name: 'Ta bort' })).toHaveCount(0);
         }
         await expect(page.getByTestId('error-page')).toHaveCount(0);
         await expect(page.getByText(/Något gick fel|\w+_(required|mismatch|only)\b/)).toHaveCount(
@@ -277,7 +316,7 @@ test.describe('a role that may not use a screen', () => {
 
   test('a registration code registers a walk-up on the desk @phone', async ({ page, request }) => {
     const { competitionId: cid } = await seedCompetition(request, { controls: 3 });
-    await play(page, 'registration code', cid);
+    const refused = await play(page, 'registration code', cid);
     await page.goto(`/competition/${cid}/registration`);
     await page.getByTestId('reg-manual-input').fill('7500322');
     await page.getByTestId('reg-manual-form').getByRole('button', { name: 'Lägg till' }).click();
@@ -289,5 +328,6 @@ test.describe('a role that may not use a screen', () => {
     await expect(page.getByTestId('reg-toast')).toContainText('Provlöpare Fyra anmäld i');
     const res = await request.get(`${BASE}/api/competitions/${cid}/competitors`);
     expect(JSON.stringify(await res.json())).toContain('Provlöpare Fyra');
+    expect(refused.filter((r) => !HELPER_SYNC.test(r))).toEqual([]);
   });
 });
