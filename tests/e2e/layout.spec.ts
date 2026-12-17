@@ -13,6 +13,8 @@ import { prepareLottningFull } from './helpers/lottning.ts';
 import AxeBuilder from '@axe-core/playwright';
 
 test.describe.configure({ mode: 'serial' });
+// The lottning layout tests provoke the edge's refusal of a draw on purpose.
+test.use({ expectedErrors: /^POST \S+\/api\/competitions\/[^/]+\/lottning\/[^/]+ → (409|422)$/ });
 
 test('hamburger only at ≤1024 px', async ({ page }) => {
   // 683 px = 1366 px at 200 % zoom
