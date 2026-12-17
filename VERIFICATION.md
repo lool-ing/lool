@@ -31,10 +31,13 @@ what a script cannot. The design rules are
 There are no test accounts: codes are made per competition in Inställningar,
 and the e2e suite needs none. The e2e browser is always on loopback, so it
 is always the organiser. `tests/e2e/access-roles.spec.ts` plays the other
-roles (no code, another competition's code, a registration code) by
-answering `/api` and the readout channel the way the edge's gate answers
-them, and holds the table of screens × roles that must not use them; a
-registration code also saves a walk-up on the desk at phone width. A new screen
+roles (no code, another competition's code, a registration code, a
+secretariat code) by answering `/api` and the readout channel from the
+gate's own lists in `apps/edge/src/auth`. It holds the table of screens ×
+roles: a role that may not use a screen gets the code form, and an open
+screen must show itself and meet no refusal it does not do without. A
+registration code opens every staff screen, saves a walk-up on the desk at
+phone width, and is told a secretariat write needs that code. A new screen
 fails that spec until it has a row. The gate itself is tested in
 `apps/edge` (`routes/access.test.ts`, `auth/roles.test.ts`,
 `server.security.test.ts`). A registration code is refused writes, not

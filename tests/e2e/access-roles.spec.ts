@@ -45,11 +45,12 @@ const ROUTES = [
 const routeOf = (pathname: string): string =>
   ROUTES.find((r) => pattern(r).test(pathname)) ?? pathname;
 
-type Role = 'no code' | 'code for another competition' | 'registration code';
+type Role = 'no code' | 'code for another competition' | 'registration code' | 'secretariat code';
 
 /** What the edge's gate answers a role, in its order; undefined: it may.
  * `target` is the competition the request is for, as gatedCompetitionId in
- * server.ts finds it; a code is a registration code for `codeFor`. */
+ * server.ts finds it; a code is for `codeFor`, and only a secretariat code
+ * is not a registration code. */
 function refusal(
   role: Role,
   codeFor: string,
@@ -69,7 +70,8 @@ function refusal(
   if (!read && target === undefined) return undefined;
   if (role === 'no code') return 'event_code_required';
   if (target !== undefined && target !== codeFor) return 'cookie_competition_mismatch';
-  return roleMay('registration', method, route, body) ? undefined : 'secretariat_required';
+  const codeRole = role === 'secretariat code' ? 'secretariat' : 'registration';
+  return roleMay(codeRole, method, route, body) ? undefined : 'secretariat_required';
 }
 
 /** The competition a request is for: its path, a new entry's body, or the
@@ -156,7 +158,13 @@ async function play(page: Page, role: Role, id: string): Promise<string[]> {
 
 /** 'login': sent to /access to enter a code. 'open': the screen works. */
 type Outcome = 'login' | 'open';
-const STAFF = { 'no code': 'login', 'code for another competition': 'login' } as const;
+// A registration code reads what a secretariat code reads: it opens every
+// staff screen, and a screen that writes on opening shows here.
+const STAFF = {
+  'no code': 'login',
+  'code for another competition': 'login',
+  'registration code': 'open',
+} as const;
 const PUBLIC = { 'no code': 'open' } as const;
 
 /** A screen: the test id it shows when it works, what a role refused
@@ -312,6 +320,25 @@ test.describe('a role that may not use a screen', () => {
         );
       });
     }
+  }
+
+  for (const [role, says] of [
+    ['registration code', 'Det här kräver en sekretariatskod.'],
+    ['secretariat code', /löpare satta till Ej start/],
+  ] as const) {
+    test(`a ${role} sets the unread to Ej start: ${says}`, async ({ page, request }) => {
+      const { competitionId: cid } = await seedCompetition(request, { controls: 3 });
+      const refused = await play(page, role, cid);
+      await page.goto(`/competition/${cid}/export`);
+      await page.getByTestId('export-unread-dns').click();
+      await expect(page.getByTestId('export-unread-message')).toHaveText(says);
+      const writes = refused.filter((r) => !HELPER_SYNC.test(r));
+      expect(writes).toEqual(
+        role === 'registration code'
+          ? [`POST /api/competitions/${cid}/unread-dns → secretariat_required`]
+          : []
+      );
+    });
   }
 
   test('a registration code registers a walk-up on the desk @phone', async ({ page, request }) => {
