@@ -6,7 +6,7 @@
 // the opened manual-status picker and the start-race confirmation.
 // Visually hidden elements (the skip link until focused) are not targets.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
 import { smallTargets } from './helpers/floors.ts';
 

@@ -5,7 +5,7 @@
 // gets its own competition, not started (max time still open) and with
 // 23 controls, so control 53 exists. Mocks go in before the action that
 // reads them; every changed element is asserted visible at the end.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { seedCompetition } from './seed.ts';
 
 export async function openInfo(

@@ -15,7 +15,7 @@
 // Test isolation: shares the tmp DB with wizard.spec.ts + readout.spec.ts.
 // Serial mode mirrors those files' workaround.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';

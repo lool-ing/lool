@@ -5,7 +5,7 @@
 // explicit Spara, because it locks at the first start (SOFT TR 4.21.2).
 // Quick edits are queued per card / row, so none is lost.
 
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from './helpers/test.ts';
 import { BASE } from './helpers/seed.ts';
 import { openInfo } from './helpers/info.ts';
 

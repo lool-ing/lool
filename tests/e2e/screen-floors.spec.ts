@@ -4,7 +4,7 @@
 // Design lab: every screen it passes keeps ADR-0011 rule 7:
 // no text under 14 px, no target under 44 px — at laptop and tablet
 // width. Each screen task appends its entry.
-import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from './helpers/test.ts';
 import { seedCompetition } from './helpers/seed.ts';
 import { prepareRegistration } from './helpers/registration.ts';
 import { prepareExport, prepareExportError } from './helpers/export.ts';
@@ -75,6 +75,14 @@ import {
   prepareRunnerSearchOptions,
 } from './helpers/search-options.ts';
 import { smallTargets, smallText } from './helpers/floors.ts';
+
+// The walk-up's network error is an aborted request and its taken card has
+// no holder to fetch; the wizard refuses a bad file, and its states hit the
+// unhandled active-competition sync (#18).
+test.use({
+  expectedErrors:
+    /^POST \S+\/api\/competitors failed: net::ERR_FAILED$|^GET \S+\/api\/competitions\/[^/]+\/competitors\/[^/]+ → 404$|^POST \S+\/api\/competitions\/from-wizard → 422$|^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
+});
 
 test.describe.configure({ mode: 'serial' });
 

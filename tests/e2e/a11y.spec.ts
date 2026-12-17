@@ -5,7 +5,7 @@
 // both modes; violations already known (a11y-known.json, rule + target)
 // are allowed until fixes them, and the list may only shrink.
 
-import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Locator, type Page } from './helpers/test.ts';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
@@ -71,6 +71,14 @@ import {
   prepareHyrbrickorOpen,
 } from './helpers/hyrbrickor.ts';
 import { prepareExport, prepareExportError } from './helpers/export.ts';
+
+// The walk-up's network error is an aborted request and its taken card has
+// no holder to fetch; the wizard refuses a bad file, and its states hit the
+// unhandled active-competition sync (#18).
+test.use({
+  expectedErrors:
+    /^POST \S+\/api\/competitors failed: net::ERR_FAILED$|^GET \S+\/api\/competitions\/[^/]+\/competitors\/[^/]+ → 404$|^POST \S+\/api\/competitions\/from-wizard → 422$|^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
+});
 
 // Buttons fade their colours (0.12 s): switch transitions off so axe never
 // reads a mid-fade colour. (Not reducedMotion: it also drops scrim blur.)

@@ -5,9 +5,16 @@
 // links land on the right section, and a missing Eventor key is one
 // click from the place that fixes it (ADR-0011 rule 4).
 
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from './helpers/test.ts';
 import { seedCompetition, BASE } from './helpers/seed.ts';
 import { pinActive } from './helpers/settings.ts';
+
+// One test opens the wizard, whose active-competition sync fails
+// unhandled (#18).
+test.use({
+  expectedErrors:
+    /^POST \S+\/api\/sessions\/active-competition → 404$|^pageerror: HTTP 404 on POST \/api\/sessions\/active-competition$/,
+});
 
 test('Inställningar in the sidebar opens the settings page, marked active', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });

@@ -5,7 +5,7 @@
 // runners, Ångra takes it back, and a row opens a runner without a card;
 // the screen keeps the ADR-0011 floors at the desk laptop's 1366×768.
 // Synthetic data: the IOF sample entry list.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { smallTargets, smallText } from './helpers/floors.ts';
 

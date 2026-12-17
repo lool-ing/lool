@@ -4,7 +4,7 @@
 // above the form, from the corrections endpoint (not the readout list).
 // Synthetic data only (helpers/seed.ts).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { seedRunners } from './helpers/runners.ts';
 import {
@@ -14,6 +14,10 @@ import {
   prepareEditReadNeverRead,
   seedAnnaMispunch,
 } from './helpers/edit-runner.ts';
+
+// The server refuses a card change that takes a result away until it is
+// confirmed.
+test.use({ expectedErrors: /^PATCH \S+\/profile → 409$/ });
 
 test('a mispunched read shows 35 as saknas and the splits', async ({ page, request }) => {
   const { id } = await seedAnnaMispunch(request, null);

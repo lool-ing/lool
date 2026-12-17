@@ -4,7 +4,7 @@
 // Design lab: readout toasts stack without overlap, a card
 // read twice is one history row, the missing-starts panel recovers from a
 // failed load and counts what it sets, the reader status names its subject.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
 import { prepareReadoutFrame } from './helpers/readout.ts';
 import { mockMissingStarts, mockMissingStartsLoadError } from './helpers/missing-starts.ts';

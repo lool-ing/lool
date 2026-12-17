@@ -92,7 +92,7 @@ helper needs no account or app.
   machine needs a code for that competition, of either role, or any
   active code when the route has no competition (the Eventor runner
   lookup, clubs, the Eventor lists); the operator machine needs none.
-  `PUBLIC_READS` in `server.ts` is an allow-list, so a new read is staff
+  `PUBLIC_READS` in `auth/gate.ts` is an allow-list, so a new read is staff
   until listed. Public are only what the results and speaker screens and
   every screen's sidebar load, and their names go through
   `publicIdentity()`:

@@ -7,7 +7,7 @@
 // The Anmälda list filters on projected status.
 // Synthetic data only (seed.ts plus one walk-up).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import AxeBuilder from '@axe-core/playwright';
 import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { addStartChoiceConflicts, seedNoStartTimes } from './helpers/prerace.ts';

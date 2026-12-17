@@ -5,7 +5,7 @@
 // race start, cards are links, a failed load offers a retry, and an empty
 // list has exactly one create button. The shared e2e DB holds competitions
 // from other specs, so every assertion is scoped to the cards made here.
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from './helpers/test.ts';
 import { BASE } from './helpers/seed.ts';
 import { dayOffset } from './helpers/home.ts';
 

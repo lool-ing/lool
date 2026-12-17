@@ -4,7 +4,7 @@
 // X1/X2 (UI audit 2026-10-09): drawer at ≤1024 px, sidebar reachable at
 // 1366×768, readout card not squeezed by the history rail.
 
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './helpers/test.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { seedCompetition, simulateRead, useDrawnStarts } from './helpers/seed.ts';
@@ -13,6 +13,8 @@ import { prepareLottningFull } from './helpers/lottning.ts';
 import AxeBuilder from '@axe-core/playwright';
 
 test.describe.configure({ mode: 'serial' });
+// The lottning layout tests provoke the edge's refusal of a draw on purpose.
+test.use({ expectedErrors: /^POST \S+\/api\/competitions\/[^/]+\/lottning\/[^/]+ → (409|422)$/ });
 
 test('hamburger only at ≤1024 px', async ({ page }) => {
   // 683 px = 1366 px at 200 % zoom

@@ -4,7 +4,7 @@
 // the common start, the big screen shows the guessing classes at 1920×1080
 // and keeps the text floor, and the fika buttons add a portion and take it
 // back. Synthetic data: the IOF sample entry list, D21 as the fika class.
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from './helpers/test.ts';
 import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { smallText, smallTargets } from './helpers/floors.ts';
 

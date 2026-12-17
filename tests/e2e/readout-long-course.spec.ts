@@ -6,7 +6,7 @@
 // picker stay fully visible. At 200 % zoom (683×384) the page may scroll,
 // but every action is reachable and nothing is clipped.
 
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './helpers/test.ts';
 import { longCourseCodes } from './helpers/long-course.ts';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
 

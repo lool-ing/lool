@@ -15,7 +15,7 @@
 // Test isolation: serial (shares the bridge DB with the other e2e
 // specs).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';

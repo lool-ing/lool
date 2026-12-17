@@ -4,7 +4,7 @@
 // Hyrbrickor: the floor/a11y states of the screen. The one list endpoint is
 // mocked (synthetic cards); every changed element is asserted visible
 // before the caller measures.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 const LIST = /\/api\/competitions\/[^/]+\/hired-cards$/;
 const RETURN = /\/api\/competitions\/[^/]+\/hired-cards\/(\d+)\/return$/;

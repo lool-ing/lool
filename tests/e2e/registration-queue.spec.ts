@@ -27,7 +27,7 @@
 // Test isolation: serial mode (mirrors walkup.spec.ts pattern — the
 // bridge's tmp SQLite DB is shared across all e2e files).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -97,7 +97,7 @@ async function simulateRead(
   expect(res.status(), `simulate-read body: ${await res.text()}`).toBe(201);
 }
 
-test('registration-desk: queue + auto-advance + dedupe', async ({ page, request }) => {
+test('registration-desk: queue + auto-advance + dedupe @phone', async ({ page, request }) => {
   const { competitionId } = await setup(request);
 
   // 1) Mount the registration page; empty state is visible.
@@ -156,7 +156,7 @@ test('registration-desk: queue + auto-advance + dedupe', async ({ page, request 
   await expect(page.getByTestId('reg-queue-badge')).toBeHidden();
 });
 
-test('a failed class load says so and retries', async ({ page, request }) => {
+test('a failed class load says so and retries @phone', async ({ page, request }) => {
   const { competitionId: id } = await seedCompetition(request, { controls: 3 });
   let fail = true;
   await page.route(`**/api/competitions/${id}`, (r) =>
@@ -170,7 +170,7 @@ test('a failed class load says so and retries', async ({ page, request }) => {
   await expect(alert).toBeHidden();
 });
 
-test('the add button says what is missing', async ({ page, request }) => {
+test('the add button says what is missing @phone', async ({ page, request }) => {
   const { competitionId: id } = await seedCompetition(request, { controls: 3 });
   await page.goto(`/competition/${id}/registration`);
   await expect(page.getByText('Skriv ett bricknummer')).toBeVisible();
@@ -184,7 +184,7 @@ test('the add button says what is missing', async ({ page, request }) => {
   await expect(page.getByTestId('reg-manual-input')).toHaveValue('');
 });
 
-test('a saved walk-up gives a toast on the registration desk', async ({ page, request }) => {
+test('a saved walk-up gives a toast on the registration desk @phone', async ({ page, request }) => {
   const { competitionId: id } = await seedCompetition(request, { controls: 3 });
   await page.goto(`/competition/${id}/registration`);
   await page.getByTestId('reg-manual-input').fill('7500321');

@@ -5,10 +5,13 @@
 // still works from the same sheet, and relinking an event only changes the
 // competition once the import succeeded. Eventor is always mocked.
 import { readFileSync } from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { BASE } from './helpers/seed.ts';
 import { ENTRYLIST_FIXTURE, COURSE_FIXTURE } from './helpers/wizard.ts';
 import { createEmptyCompetition, mockEventorEvents, EVENT } from './helpers/import.ts';
+
+// The server refuses an entry list whose classes the competition lacks.
+test.use({ expectedErrors: /^POST \S+\/import → 422$/ });
 
 test('an entry list upload ends with Klar and the list shows the names', async ({
   page,

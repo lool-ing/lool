@@ -8,7 +8,7 @@
 // automatic mode, which sets the fourth, and leaves it running with the
 // result and the list showing; prepareClocksAsleep answers a read with a
 // control that is asleep, and the reader not confirmed back.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 // Recent: a set more than a day old is due, not agreeing.
 const AT = Date.now() - 30 * 60_000;

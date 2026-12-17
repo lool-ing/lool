@@ -5,7 +5,7 @@
 // the runner pays (class fee + capped surcharge + card rental); the
 // Hyrbrickor view shows the rental fee; the IOF ResultList carries the fees.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';

@@ -9,7 +9,7 @@
 //   2. A radio punch shows up live (WS radio_punch → refetch) in its own
 //      class only.
 
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './helpers/test.ts';
 import AxeBuilder from '@axe-core/playwright';
 import { BASE } from './helpers/seed.ts';
 import { SPEAKER_CLASSES, seedSpeaker } from './helpers/speaker-seed.ts';

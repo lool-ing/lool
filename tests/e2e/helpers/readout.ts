@@ -4,7 +4,7 @@
 // Prepared states for the Avläsning card: an older read pinned (cue bar), a
 // failed print (message, details, retry) and the status popover with a
 // failed save. Each asserts every element it adds is visible.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from './test.ts';
 import { seedCompetition, simulateRead } from './seed.ts';
 
 const CIA = 1_083_339;

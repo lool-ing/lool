@@ -27,6 +27,17 @@ const ROUTES = (id: string): string[] => [
   `/competition/${id}/hyrbrickor`,
   `/competition/${id}/kvar-i-skogen`,
   `/competition/${id}/lottning`,
+  `/competition/${id}/kontroll`,
+  `/competition/${id}/klockor`,
+  `/competition/${id}/gissa`,
+  `/competition/${id}/prognos`,
+  `/competition/${id}/prisutdelning`,
+  `/competition/${id}/eventor-publish`,
+  `/competition/${id}/fika`,
+  `/competition/${id}/speaker`,
+  `/competition/${id}/storskarm`,
+  `/competition/${id}/storskarm/oversikt`,
+  '/access',
 ];
 
 // Vite can restart its dev server (and briefly refuse connections) when it

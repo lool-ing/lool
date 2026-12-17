@@ -4,7 +4,7 @@
 // The Eventor publish page: it remembers the last publish across a reload,
 // and an error is marked with an icon and a word, not colour alone.
 // Push endpoints are mocked: unmocked they call the real Eventor.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { seedCompetition } from './helpers/seed.ts';
 
 test('last published survives a reload', async ({ page, request }) => {

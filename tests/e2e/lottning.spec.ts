@@ -9,11 +9,14 @@
 // Shares the tmp DB with the other specs; every test makes its own
 // competition from the synthetic IOF fixtures (H21 × 2, D21 × 1).
 
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from './helpers/test.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { useDrawnStarts } from './helpers/seed.ts';
+
+// The server refuses a pursuit for an unconfirmed class kind.
+test.use({ expectedErrors: /^POST \S+\/lottning\/[^/]+ → 409$/ });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.resolve(__dirname, '../../apps/edge/test/fixtures');

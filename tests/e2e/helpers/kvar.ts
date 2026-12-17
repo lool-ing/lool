@@ -6,7 +6,7 @@
 // missing runners, an unknown card and an overflow warning, marks one runner
 // safe and leaves the page showing every changed part; the asleep and error
 // variants then fail a second fetch.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page } from './test.ts';
 
 export const ANNA = 7_524_126;
 export const CIA = 1_083_339;

@@ -3,7 +3,7 @@
 // The prize-giving presentation against the real edge (ADR-0019): clicking
 // through to the last slide publishes the results. Synthetic data: the IOF
 // sample entry list, H21 guessing, D21 as the fika class.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 
 test('clicking through to the last slide publishes the results', async ({ page, request }) => {

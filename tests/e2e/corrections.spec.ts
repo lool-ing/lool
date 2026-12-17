@@ -5,7 +5,7 @@
 // a finish time by hand (TR 4.20.6). Each shows on the readout card, and
 // removing it undoes it. Synthetic data only (helpers/seed.ts).
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test.ts';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
 import { readoutSubscribed } from './helpers/readout.ts';
 
