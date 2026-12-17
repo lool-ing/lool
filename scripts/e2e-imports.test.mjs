@@ -25,8 +25,13 @@ const DIRECT = new RegExp(
   ].join('|'),
   'm'
 );
-// Comments go first: a `;` in one would end an import early.
-const code = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+// Comments go first, as a `;` in one would end an import early; strings
+// stay, as '**/api/**' in one is not a comment.
+const code = (text) =>
+  text.replace(
+    /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+    (m, string) => string ?? ''
+  );
 // What Playwright loads as a spec or a module of one.
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
@@ -43,6 +48,7 @@ test('the check sees every way to take test from @playwright/test', () => {
     "const { test } = await import('@playwright/test').catch(report);",
     "const { test } = await import('@playwright/test').finally(done);",
     'import {\n  test, // the fixture; not ours\n  expect,\n} from "@playwright/test";',
+    "const p = '**/api/eventor/events/**';\nconst { test } = require('@playwright/test');\n/** A doc. */",
   ])
     assert.match(code(direct), DIRECT);
   for (const fine of [
