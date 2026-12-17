@@ -244,8 +244,14 @@ const KNOWN: Record<string, string> = {
   ),
 };
 
-/** Screens a helper uses on a phone, also run at phone width. */
-const PHONE = ['/access', '/competition/[id]/registration'];
+/** Screens used on a phone, also run at phone width. */
+const PHONE = [
+  '/access',
+  '/competition/[id]/registration',
+  // Public: a runner or a guest looks them up on their own phone.
+  '/competition/[id]/results',
+  '/competition/[id]/fika',
+];
 
 test('the played gate binds a code to its competition and role', () => {
   const reg = (method: string, path: string, target: string | undefined, body: object | null) =>
