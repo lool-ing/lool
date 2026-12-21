@@ -21,8 +21,8 @@
   },
   "dependencies": {
     "@lool-ing/shared-types": "workspace:*",
-    "@lucide/svelte": "^1.89.0",
-    "i18next": "^27.2.11"
+    "@lucide/svelte": "^1.94.0",
+    "i18next": "^27.2.13"
   },
   "devDependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
@@ -33,13 +33,13 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/source-sans-3": "^5.3.2",
     "@sveltejs/adapter-static": "^4.0.1",
-    "@sveltejs/kit": "^3.5.2",
+    "@sveltejs/kit": "^3.5.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
-    "jsdom": "^31.1.0",
-    "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
+    "jsdom": "^31.3.0",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
     "typescript": "^6.0.3",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "imports": {
