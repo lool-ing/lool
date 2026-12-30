@@ -8,17 +8,18 @@ import { test, expect } from '@playwright/test';
 import { ACCESS_COMPS, mockCompetitions } from './helpers/access.ts';
 
 test('a failed load is not a failed login, and retry fills the select', async ({ page }) => {
-  let calls = 0;
+  // Until the retry, whoever asks: the sidebar reads the list too.
+  let down = true;
   await page.route('**/api/competitions', (route) => {
     if (route.request().method() !== 'GET') return route.continue();
-    calls += 1;
-    return calls === 1
+    return down
       ? route.fulfill({ status: 503, json: { error: 'down' } })
       : route.fulfill({ json: { competitions: ACCESS_COMPS } });
   });
   await page.goto('/access');
   await expect(page.getByText('Kunde inte hämta tävlingar.')).toBeVisible();
   await expect(page.getByText('Inloggning misslyckades')).toHaveCount(0);
+  down = false;
   await page.getByRole('button', { name: 'Försök igen' }).click();
   await expect(page.locator('#access-comp option')).toHaveCount(3);
   await expect(page.getByText('Kunde inte hämta tävlingar.')).toHaveCount(0);
