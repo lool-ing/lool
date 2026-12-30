@@ -48,3 +48,4 @@ Issues and the roadmap; decisions live here (ADR-0018).
 | [0017](0017-one-app-monorepo.md)                         | Repositories: the app as one monorepo, the SportIdent library apart                                  | accepted | 2026-10-17 |
 | [0018](0018-where-work-lives.md)                         | Where work lives: issues for the backlog, decisions and rules in the repository, private notes apart | accepted | 2026-10-17 |
 | [0019](0019-guess-your-time.md)                          | "Gissa din tid": a competition form ranked by how close runners come to their own guess              | accepted | 2026-12-10 |
+| [0020](0020-versions-and-releases.md)                    | Versions and releases: one app version, released from a tag                                          | accepted | 2026-12-13 |
