@@ -271,7 +271,7 @@ describe('POST /api/competitions/:id/event-codes/:codeId/revoke', () => {
   });
 });
 
-describe('event-code expiry: next local midnight in Stockholm after the competition date', () => {
+describe('event-code expiry: end of the day after the competition date (Stockholm)', () => {
   let ctx: Ctx;
   let savedTz: string | undefined;
   beforeEach(async () => {
@@ -300,14 +300,29 @@ describe('event-code expiry: next local midnight in Stockholm after the competit
     return res.json<{ expires_at_ms: number }>().expires_at_ms;
   }
 
-  test('a summer event on a UTC host expires at 00:00 CEST, not 02:00', async () => {
-    assert.equal(await expiryFor('2026-07-15', 'UTC'), Date.parse('2026-07-15T22:00:00Z'));
+  test('a summer event on a UTC host expires 00:00 CEST two midnights on, not 02:00', async () => {
+    assert.equal(await expiryFor('2026-07-15', 'UTC'), Date.parse('2026-07-16T22:00:00Z'));
   });
 
-  test('on 2026-10-25 (25 h day) it expires at midnight, not 23:00', async () => {
+  test('a code made 00:30 the day after the date works until the end of that day, then is refused', async () => {
+    const expiresAt = await expiryFor('2026-07-15', 'UTC');
+    const code = ctx.handle.sqlite
+      .prepare(
+        `INSERT INTO event_codes (id, competition_id, code, role, expires_at_ms, created_at_ms) VALUES ('c1', 'comp-2026-07-15', 'sänkan-128', 'secretariat', ?, 0)`
+      )
+      .run(expiresAt);
+    assert.ok(code);
+    const at = (iso: string) =>
+      validateCode(ctx.handle, 'comp-2026-07-15', 'sänkan-128', Date.parse(iso));
+    assert.ok(await at('2026-07-15T22:30:00Z')); // 00:30 CEST, day after
+    assert.ok(await at('2026-07-16T21:59:00Z')); // 23:59 CEST, day after
+    assert.equal(await at('2026-07-16T22:00:00Z'), null);
+  });
+
+  test('over the 25 h day 2026-10-25 it still ends at midnight a day later', async () => {
     assert.equal(
       await expiryFor('2026-10-25', 'Europe/Stockholm'),
-      Date.parse('2026-10-25T23:00:00Z')
+      Date.parse('2026-10-26T23:00:00Z')
     );
   });
 });

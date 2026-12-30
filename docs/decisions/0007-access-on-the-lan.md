@@ -69,7 +69,7 @@ helper needs no account or app.
   DELETE that targets a competition. It requires a valid cookie for that
   competition whose code still exists, is not revoked and has not
   expired. A code expires at the local midnight that ends the
-  competition date. The gate also names the writer: the events a
+  day after the competition date (an overnight relay). The gate also names the writer: the events a
   request appends carry `actor` `local` (operator machine) or the code's
   id, never the code itself (ADR-0003).
 - **Brute force.** `/access` allows 10 attempts per 60 s per address,
@@ -138,7 +138,7 @@ a code gets the readout until the code is revoked`.
 to /start-race → 403`, `a foreign Host header (DNS rebinding) → 403,
 also on GET`.
 - `apps/edge/src/routes/event-codes.test.ts` › `on 2026-10-25 (25 h day)
-it expires at midnight, not 23:00`.
+it still ends at midnight a day later`.
 - `apps/edge/src/auth/roles.test.ts` › `a registration code is refused
 every result or timing change` and `the role is read on every request`.
 - `apps/edge/src/config/secrets.test.ts` › `an existing database without
