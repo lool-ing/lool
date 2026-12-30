@@ -43,7 +43,7 @@ let _kept = $state<string | null | undefined>(undefined);
 let _list = $state<CompetitionDTO[] | null>(null);
 // A list read older than a later read or write is dropped.
 let _version = 0;
-/** The poll's list request on its way: a slow one is waited for, not repeated. */
+/** The newest list request on its way: the polls wait for a slow one. */
 let _listing: Promise<void> | null = null;
 /** undefined until the edge has said; null is "no competition". */
 let _readerId = $state<string | null | undefined>(undefined);
@@ -101,18 +101,36 @@ async function readReaders(): Promise<void> {
   _waiting = null;
   try {
     let { competition_id: reader } = await getActiveCompetition();
-    _failures = 0;
-    if (reader !== null) _readerId = reader;
+    if (reader !== null) {
+      _readerId = reader;
+      _failures = 0;
+    }
     const id = _address;
     // Not for one the list has said does not exist.
     const exists = id !== null && id === (_pending ?? _kept);
     if (exists && (_maySwitch === undefined || (_maySwitch && reader === null)))
       reader = await answerOf(claimActiveCompetition(id)).catch(() => reader);
     _readerId = reader;
+    _failures = 0;
     keep();
   } catch {
     // The last answer stays; the next poll asks again.
     _failures++;
+  }
+}
+
+async function readList(): Promise<void> {
+  const mine = ++_version;
+  try {
+    const { competitions } = await listCompetitions(AbortSignal.timeout(20_000));
+    if (mine !== _version) return;
+    // Unchanged is left alone: nothing on screen re-runs for it.
+    if (JSON.stringify(competitions) !== JSON.stringify(_list)) _list = competitions;
+    // Opened before this list was asked for, and not in it: it does not exist.
+    if (!row(_pending)) _pending = null;
+    keep();
+  } catch {
+    // Soft fail — old list stays visible, the next poll asks again.
   }
 }
 
@@ -144,21 +162,17 @@ export const activeCompetition = {
   get settled(): boolean {
     return _list !== null && _pending === null && (_kept !== undefined || _readerId === null);
   },
-  /** Refresh the list (e.g. after creating a new competition). */
-  async refreshList(): Promise<void> {
-    const mine = ++_version;
-    const asked = _pending;
-    try {
-      const { competitions } = await listCompetitions(AbortSignal.timeout(20_000));
-      if (mine !== _version) return;
-      // Unchanged is left alone: nothing on screen re-runs for it.
-      if (JSON.stringify(competitions) !== JSON.stringify(_list)) _list = competitions;
-      // Opened before this list was asked for, and not in it: it does not exist.
-      if (_pending === asked && !row(asked)) _pending = null;
-      keep();
-    } catch {
-      // Soft fail — old list stays visible, the next poll asks again.
-    }
+  /** Refresh the list now (e.g. after creating a new competition). */
+  refreshList(): Promise<void> {
+    const mine = readList().finally(() => {
+      if (_listing === mine) _listing = null;
+    });
+    return (_listing = mine);
+  },
+  /** Refresh the list on a timer: joins the request on its way, so that two
+   * timers do not keep dropping each other's answers. */
+  pollList(): Promise<void> {
+    return _listing ?? this.refreshList();
   },
   /** Put a competition the backend just returned into the cached list (a
    * start, reset or undo), so the screen shows it without a list refetch
@@ -190,6 +204,8 @@ export const activeCompetition = {
     _address = competitionId;
     if (competitionId !== null) {
       _pending = competitionId;
+      // A list asked for before this was opened says nothing about it.
+      if (!row(competitionId)) _listing = null;
       // None had them; this page asks for them, so that may be over.
       if (_readerId === null && _maySwitch !== false) _readerId = undefined;
     }
@@ -199,8 +215,7 @@ export const activeCompetition = {
   /** Ask again who has the readers, and for the list when it lacks one that
    * is needed. The layout polls this. */
   async refreshReader(): Promise<void> {
-    if (_list === null || _pending !== null || (_readerId && !row(_readerId)))
-      _listing ??= this.refreshList().finally(() => (_listing = null));
+    if (_list === null || _pending !== null || (_readerId && !row(_readerId))) void this.pollList();
     await Promise.all([_listing, (_waiting ??= queued(readReaders))]);
   },
 };

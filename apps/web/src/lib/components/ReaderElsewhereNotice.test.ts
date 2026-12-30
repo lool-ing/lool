@@ -125,6 +125,58 @@ describe('ReaderElsewhereNotice', () => {
     expect(document.body.textContent).toContain('Avläsningar går till Etapp ett, inte hit.');
   });
 
+  it('stays unknown until a claim has said who has the readers', async () => {
+    let read: () => Response = () => json({ competition_id: 'a' });
+    let posts = 0;
+    let answer!: () => void;
+    await show(
+      () => read(),
+      () => {
+        posts++;
+        if (posts === 1) return json({ competition_id: 'a' });
+        if (posts === 2) return json({ competition_id: 'b' });
+        return new Promise<Response>((r) => (answer = () => r(json({ competition_id: 'a' }))));
+      }
+    );
+    const { activeCompetition } = await import('../stores/activeCompetition.svelte.ts');
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(document.body.textContent).toContain('Avläsningar går nu hit.');
+    read = () => json({ error: 'down' }, 503);
+    await activeCompetition.refreshReader();
+    await activeCompetition.refreshReader();
+    // None has them now: this page claims, and the answer is slow.
+    read = () => json({ competition_id: null });
+    void activeCompetition.refreshReader();
+    await new Promise((r) => setTimeout(r));
+    expect(posts).toBe(3);
+    expect(activeCompetition.readerLost).toBe(true);
+    expect(document.body.textContent).not.toContain('Avläsningar går nu hit.');
+    expect(document.body.textContent).toContain('Det går inte att se vart avläsningarna går');
+    answer();
+    await new Promise((r) => setTimeout(r));
+    expect(document.body.textContent).toContain('Avläsningar går till Etapp ett, inte hit.');
+  });
+
+  it('a Byt hit that goes through ends the unknown state', async () => {
+    let down = false;
+    let posts = 0;
+    await show(
+      () => (down ? json({ error: 'down' }, 503) : json({ competition_id: 'a' })),
+      () => json({ competition_id: posts++ === 0 ? 'a' : 'b' })
+    );
+    const { activeCompetition } = await import('../stores/activeCompetition.svelte.ts');
+    down = true;
+    await activeCompetition.refreshReader();
+    await activeCompetition.refreshReader();
+    expect(activeCompetition.readerLost).toBe(true);
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(activeCompetition.readerLost).toBe(false);
+    expect(document.body.textContent).toContain('Avläsningar går nu hit.');
+    expect(document.querySelector('[data-testid="readers-unknown"]')).toBeNull();
+  });
+
   it('leaving the page during Byt hit throws nothing', async () => {
     const thrown = vi.fn();
     process.on('unhandledRejection', thrown);

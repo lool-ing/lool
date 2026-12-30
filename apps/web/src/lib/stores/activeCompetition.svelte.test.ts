@@ -230,28 +230,75 @@ describe('the competition on screen', () => {
     expect(limits.map((l) => l.ms)).toContain(20_000);
   });
 
-  it('one opened while the poll waits for a list is not taken for gone', async () => {
+  /** Each list request waits here; it says what was true when it was asked for. */
+  function holdLists(): Array<() => void> {
     const answering = global.fetch;
-    let answer!: () => void;
-    const old = json({ competitions: listed.map((id) => ({ id, name: id })) });
-    global.fetch = vi.fn((url: string, init?: RequestInit) =>
-      url === '/api/competitions'
-        ? new Promise<Response>((r) => (answer = () => r(old)))
-        : answering(url, init)
-    ) as unknown as typeof fetch;
+    const lists: Array<() => void> = [];
+    global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const answer = await answering(url, init);
+      if (url !== '/api/competitions') return answer;
+      return new Promise<Response>((resolve) => lists.push(() => resolve(answer)));
+    }) as unknown as typeof fetch;
+    return lists;
+  }
+
+  it('one opened while the poll waits for a list is not taken for gone', async () => {
+    const lists = holdLists();
     const store = await load();
     void store.view(NO_COMPETITION);
     await settle();
+    listed = ['a', 'b', 'c', 'new'];
     void store.view('new');
     await settle();
     void store.view(NO_COMPETITION);
-    answer();
+    lists[0]!();
     await settle();
     expect(store.id).toBe('new');
-    global.fetch = answering;
-    listed = ['a', 'b', 'c', 'new'];
-    await store.refreshReader();
+    // Asked for at once: it does not wait for the older one, which may hang.
+    expect(lists).toHaveLength(2);
+    void store.refreshReader();
+    await settle();
+    // The older one coming in has not made room for a third.
+    expect(lists).toHaveLength(2);
+    lists[1]!();
+    await settle();
     expect(store.value?.id).toBe('new');
+  });
+
+  it('an older list that comes in last does not replace the newer one', async () => {
+    const lists = holdLists();
+    const store = await load();
+    void store.view(NO_COMPETITION);
+    await settle();
+    listed = ['a', 'b', 'c', 'new'];
+    void store.view('new');
+    await settle();
+    lists[1]?.();
+    await settle();
+    expect(store.value?.id).toBe('new');
+    lists[0]!();
+    await settle();
+    expect(store.value?.id).toBe('new');
+  });
+
+  it('a refresh after a change asks again, and the polls wait for that one', async () => {
+    const lists = holdLists();
+    const store = await load();
+    void store.view(NO_COMPETITION);
+    await settle();
+    listed = ['a', 'b', 'c', 'new'];
+    void store.refreshList();
+    void store.pollList();
+    await settle();
+    expect(lists).toHaveLength(2);
+    lists[0]!();
+    await settle();
+    void store.pollList();
+    await settle();
+    expect(lists).toHaveLength(2);
+    lists[1]!();
+    await settle();
+    expect(store.list.map((c) => c.id)).toContain('new');
   });
 
   it('one already deleted that the old list still has leaves none chosen, not another one', async () => {
