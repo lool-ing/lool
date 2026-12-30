@@ -204,8 +204,13 @@ test('a bridge status that never answers does not stop the check of who has the 
   await page.route('**/api/bridge/status', () => {
     /* never answered */
   });
+  // The page's own first check is over: only the poll can see what comes next.
+  const claimed = page.waitForResponse(
+    (r) => r.url() === ACTIVE && r.request().method() === 'POST'
+  );
   await page.goto(`/competition/${a}/readout`);
-  await expect(page.getByTestId('active-comp-pill')).toContainText('Aktiv');
+  await claimed;
+  await expect(page.getByTestId('active-comp-pill')).toContainText(names.a);
   await request.post(ACTIVE, { data: { competition_id: b } });
   await expect(page.getByTestId('readers-elsewhere')).toContainText(names.b, { timeout: 15_000 });
 });
@@ -271,7 +276,10 @@ test('Ny tävling and Avbryt leaves the competition on screen', async ({ page, r
   await expect(page.getByTestId('active-comp-pill')).toContainText(names.b);
 });
 
-test('a competition deleted elsewhere leaves none on screen, not another one', async ({ page, request }) => {
+test('a competition deleted elsewhere leaves none on screen, not another one', async ({
+  page,
+  request,
+}) => {
   await twoStages(request);
   const name = `Tom ${Date.now()}`;
   const made = await request.post(`${BASE}/api/competitions`, {
