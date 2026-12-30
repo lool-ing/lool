@@ -21,6 +21,12 @@ export async function prepareSettings(page: Page, id: string): Promise<void> {
   // Every mock goes in before the reload, so no real first answer can land
   // after the fields below are filled.
   await pinActive(page, id);
+  // The page keeps the competition it showed, whatever the readers do: choose
+  // `id` for the reload.
+  await page.addInitScript(
+    (chosen) => sessionStorage.setItem('lool.viewedCompetition', chosen),
+    id
+  );
   await page.route(`**/api/competitions/${id}/liveresultat/event`, (r) =>
     r.fulfill({ json: { name: 'Provtävlingen', is_public: true } })
   );
