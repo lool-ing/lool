@@ -42,7 +42,7 @@ describe('a start or reset that happens elsewhere', () => {
         headers: { 'content-type': 'application/json' },
       });
     }) as unknown as typeof fetch;
-    await activeCompetition.init();
+    await activeCompetition.refreshReader();
     mounted.push(mount(RacePhaseControl, { target: document.body }));
     mounted.push(
       mount(GuessSettingsPanel, {

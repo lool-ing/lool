@@ -35,16 +35,15 @@
 
   let { children } = $props();
 
-  // Active competition id: prefer the URL when we're inside
-  // /competition/[id]/... so deep-links and bookmarks stay authoritative.
-  // Fall back to the activeCompetition store (which mirrors the backend
-  // session pointer) so navigating to "Tävlingar" (path '/') no longer
-  // unsets scope and silently disables every comp-scoped nav item. The
-  // store is initialised in the $effect below; until it resolves the
-  // URL value is the only source.
+  // The address decides what is on screen, before anything below is drawn.
   // `_new` is the wizard's address, not a competition.
-  const urlCompId = $derived(page.params['id'] === '_new' ? null : (page.params['id'] ?? null));
-  const activeCompId = $derived(urlCompId ?? activeCompetition.id);
+  $effect.pre(() => {
+    const id = page.params['id'];
+    // Only the address re-runs this, not the store that view() reads.
+    untrack(() => void activeCompetition.view(id === undefined || id === '_new' ? null : id));
+  });
+  // Null until the list has it: no link goes to one that may not exist.
+  const activeCompId = $derived(activeCompetition.value?.id ?? null);
 
   // Map URL → sidebar route prop so the active item highlights correctly.
   // /import is a deep-link redirect that lands on /runners with the import
@@ -123,21 +122,6 @@
     applyTweaksToRoot(document.documentElement);
   });
 
-  // Hydrate the activeCompetition store on first paint. Subsequent
-  // navigation to /competition/X/... tells the store what is on screen, so
-  // the sidebar pill always mirrors the current workspace.
-  $effect(() => {
-    if (typeof document === 'undefined') return;
-    void activeCompetition.init();
-  });
-  $effect(() => {
-    const id = urlCompId;
-    if (activeCompetition.initialized) {
-      // Only the URL re-runs this, not the store that view() reads.
-      untrack(() => void activeCompetition.view(id));
-    }
-  });
-
   // Global SI-bridge connection poll. ReadoutView gets sub-second updates
   // via its WS connection_changed handler; every OTHER page (e.g. /import,
   // /settings, /) used to sit at the initial 'closed' value because nothing
@@ -160,7 +144,7 @@
         bridgeStatus.set('closed');
       }
       // The readers may have been moved to another competition.
-      if (activeCompetition.initialized) await activeCompetition.refreshReader();
+      await activeCompetition.refreshReader();
       if (cancelled) return;
       timer = setTimeout(tick, 2000);
     }

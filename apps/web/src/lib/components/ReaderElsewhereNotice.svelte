@@ -6,6 +6,7 @@
   that may not switch (ADR-0007) gets the words and no button.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { activeCompetition } from '#lib/stores/activeCompetition.svelte.ts';
   import { userMessage } from '#lib/api/userMessage.ts';
   import { t } from '#lib/i18n/index.ts';
@@ -13,46 +14,72 @@
 
   let { competitionId }: { competitionId: string } = $props();
 
-  const elsewhere = $derived(
-    activeCompetition.initialized &&
-      !activeCompetition.claiming &&
-      activeCompetition.readerId !== undefined &&
-      activeCompetition.readerId !== competitionId
-  );
+  const readerId = $derived(activeCompetition.readerId);
+  const elsewhere = $derived(readerId !== undefined && readerId !== competitionId);
+  let box: HTMLElement;
   let busy = $state(false);
+  let moved = $state(false);
+  const here = $derived(moved && !elsewhere);
   let error: string | null = $state(null);
 
   async function switchHere(): Promise<void> {
+    if (busy) return;
     busy = true;
     error = null;
     try {
       await activeCompetition.set(competitionId);
+      moved = true;
     } catch (e) {
       error = userMessage(e);
     } finally {
       busy = false;
     }
+    await tick();
+    // The button that had the focus is gone.
+    if (document.activeElement === document.body) box.focus();
   }
 </script>
 
-{#if elsewhere}
-  <div class="notice" role="alert" data-testid="readers-elsewhere">
-    <p>
-      {activeCompetition.readerId === null
-        ? t('readers.none')
-        : t('readers.elsewhere', { name: activeCompetition.reader?.name ?? '…' })}
-      {#if !activeCompetition.canSwitch}{t('readers.onOperator')}{/if}
-    </p>
-    {#if activeCompetition.canSwitch}
-      <Button onclick={() => void switchHere()} disabled={busy} data-testid="readers-switch">
-        {t('readers.switch')}
-      </Button>
-    {/if}
-    {#if error}<p class="error">{error}</p>{/if}
-  </div>
-{/if}
+<div class="box" class:quiet={!elsewhere && !here} tabindex="-1" bind:this={box}>
+  <!-- Always there: a status is announced when its text changes. -->
+  <p class:here role="status" data-testid="readers-here">
+    {#if here}{t('readers.here')}{/if}
+  </p>
+  {#if elsewhere}
+    <div class="notice" role="alert" data-testid="readers-elsewhere">
+      <p>
+        {readerId === null
+          ? t('readers.none')
+          : t('readers.elsewhere', { name: activeCompetition.reader?.name ?? '…' })}
+        {#if activeCompetition.canSwitch === false}{t('readers.onOperator')}{/if}
+      </p>
+      {#if activeCompetition.canSwitch}
+        <!-- Not `disabled` while busy: that would drop the focus. -->
+        <Button
+          onclick={() => void switchHere()}
+          aria-disabled={busy}
+          data-testid="readers-switch"
+        >
+          {t('readers.switch')}
+        </Button>
+      {/if}
+      {#if error}<p class="error">{error}</p>{/if}
+    </div>
+  {/if}
+</div>
 
 <style>
+  .box:focus {
+    outline: none;
+  }
+  /* Nothing to say: no gap in the column it stands in. */
+  .quiet {
+    position: absolute;
+  }
+  .here {
+    margin-bottom: var(--space-sm);
+    font-weight: 600;
+  }
   .notice {
     display: flex;
     flex-wrap: wrap;
@@ -69,10 +96,12 @@
   }
   p {
     margin: 0;
+  }
+  .notice p {
     flex: 1 1 14rem;
     overflow-wrap: anywhere;
   }
-  .error {
+  .notice .error {
     flex-basis: 100%;
     color: var(--dnf);
   }

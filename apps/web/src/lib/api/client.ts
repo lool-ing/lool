@@ -149,8 +149,10 @@ async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Promise<T>
 // Competitions
 // ---------------------------------------------------------------------------
 
-export function listCompetitions(): Promise<{ competitions: CompetitionDTO[] }> {
-  return apiFetch<{ competitions: CompetitionDTO[] }>('/api/competitions');
+export function listCompetitions(
+  signal?: AbortSignal
+): Promise<{ competitions: CompetitionDTO[] }> {
+  return apiFetch<{ competitions: CompetitionDTO[] }>('/api/competitions', signal ? { signal } : {});
 }
 
 /** SOFT TR 4.16.3, TR 4.22.1: when the finish closes (epoch ms); null when
@@ -1806,14 +1808,20 @@ export function postEventorPushStartlist(competitionId: string): Promise<{ url: 
 // Sessions (active competition pointer + bridge reconnect)
 // ---------------------------------------------------------------------------
 
+// Asked one at a time (stores/activeCompetition): one that hangs must end.
+const READERS_TIMEOUT_MS = 5000;
+
 export function getActiveCompetition(): Promise<{ competition_id: string | null }> {
-  return apiFetch('/api/sessions/active-competition');
+  return apiFetch('/api/sessions/active-competition', {
+    signal: AbortSignal.timeout(READERS_TIMEOUT_MS),
+  });
 }
 
 export function setActiveCompetition(competitionId: string): Promise<{ competition_id: string }> {
   return apiFetch('/api/sessions/active-competition', {
     method: 'POST',
     body: { competition_id: competitionId },
+    signal: AbortSignal.timeout(READERS_TIMEOUT_MS),
   });
 }
 
@@ -1822,11 +1830,8 @@ export function claimActiveCompetition(competitionId: string): Promise<{ competi
   return apiFetch('/api/sessions/active-competition', {
     method: 'POST',
     body: { competition_id: competitionId, only_if_unset: true },
+    signal: AbortSignal.timeout(READERS_TIMEOUT_MS),
   });
-}
-
-export function clearActiveCompetition(): Promise<void> {
-  return apiFetch('/api/sessions/active-competition', { method: 'DELETE' });
 }
 
 export function reconnectBridge(): Promise<{ status: string }> {

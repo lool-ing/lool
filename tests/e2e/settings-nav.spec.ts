@@ -337,9 +337,8 @@ for (const [state, error, text] of [
   });
 }
 
-// The competition changing under an open settings page. The sidebar picker
-// cannot (it leaves the page); deleting the shown one in another tab can, and
-// the readers' competition takes its place.
+// From one competition's settings to another's, the way there is: the sidebar
+// picker goes to B's readout, and the menu back to the settings page, now B's.
 async function twoCompetitions(
   page: Page,
   request: APIRequestContext
@@ -356,22 +355,12 @@ async function twoCompetitions(
   return { a, b, nameB };
 }
 
-async function switchTo(page: Page, a: string, b: string, name: string): Promise<void> {
-  // A is gone from the list, and the readers are on B. The list is read once:
-  // no request is left in flight when the test ends.
-  const listed = (await (await page.request.get(`${BASE}/api/competitions`)).json()) as {
-    competitions: Array<{ id: string }>;
-  };
-  const competitions = listed.competitions.filter((c) => c.id !== a);
-  await pinActive(page, b);
-  await page.route('**/api/competitions', (route) =>
-    route.request().method() === 'GET'
-      ? route.fulfill({ json: { competitions } })
-      : route.continue()
-  );
-  await expect(page.getByTestId('active-comp-pill').locator('.name')).toHaveText(name, {
-    timeout: 10_000,
-  });
+async function switchTo(page: Page, name: string): Promise<void> {
+  await page.getByTestId('active-comp-pill').click();
+  await page.getByTestId('active-comp-panel').getByRole('option', { name }).click();
+  await expect(page.getByTestId('readout-view')).toBeVisible();
+  await page.locator('.sidebar').getByText('Inställningar', { exact: true }).click();
+  await expect(page.getByTestId('settings-group-competition')).toContainText(name);
 }
 
 test('a late Liveresultat and helper-code load for the old competition is ignored', async ({
@@ -441,7 +430,7 @@ test('a late Liveresultat and helper-code load for the old competition is ignore
   await page.goto('/installningar');
   await expect(page.getByTestId('settings-view')).toBeVisible({ timeout: 20_000 });
   await aAsked;
-  await switchTo(page, a, b, nameB);
+  await switchTo(page, nameB);
   const live = page.locator('#liveresultat');
   await expect(live.getByTestId('liveresultat-id')).toHaveValue('222');
   await expect(page.locator('#hjalpkoder').getByTestId('helper-code-row')).toHaveCount(2);
@@ -486,7 +475,7 @@ test('a Liveresultat draft typed in one competition is not saved into the next',
   await live.getByTestId('liveresultat-id').fill('999');
   await live.getByTestId('liveresultat-password').fill('halvskrivet');
 
-  await switchTo(page, a, b, nameB);
+  await switchTo(page, nameB);
   await expect(live.getByTestId('liveresultat-id')).toHaveValue('');
   await expect(live.getByTestId('liveresultat-password')).toHaveValue('');
   releaseB();

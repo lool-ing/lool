@@ -14,7 +14,13 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-async function show(active: () => Response, claim: () => Response): Promise<string> {
+type Answer = Response | Promise<Response>;
+/** `settled` false: look while the claim is still on its way. */
+async function show(
+  active: () => Answer,
+  claim: () => Answer,
+  settled = true
+): Promise<string> {
   vi.resetModules();
   global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/competitions')
@@ -30,8 +36,10 @@ async function show(active: () => Response, claim: () => Response): Promise<stri
   const { flushSync, mount, tick, unmount } = await import('svelte');
   const { activeCompetition } = await import('../stores/activeCompetition.svelte.ts');
   const { default: Notice } = await import('./ReaderElsewhereNotice.svelte');
-  await activeCompetition.init();
-  await activeCompetition.view('b');
+  await activeCompetition.refreshReader();
+  const viewed = activeCompetition.view('b');
+  if (settled) await viewed;
+  else await new Promise((r) => setTimeout(r));
   const component = mount(Notice, { target: document.body, props: { competitionId: 'b' } });
   remove = () => void unmount(component);
   await tick();
@@ -55,6 +63,58 @@ describe('ReaderElsewhereNotice', () => {
       () => json({ error: 'boom' }, 500)
     );
     expect(text.trim()).toBe('');
+  });
+
+  it('names the competition that has the readers while a claim is slow', async () => {
+    const text = await show(
+      () => json({ competition_id: 'a' }),
+      () => new Promise<Response>(() => {}),
+      false
+    );
+    expect(text).toContain('Etapp ett');
+    // Not known yet whether this computer may switch: neither is said.
+    expect(text).not.toContain('operatörsdatorn');
+  });
+
+  it('does not say "no competition" while the claim for this one is on its way', async () => {
+    const text = await show(
+      () => json({ competition_id: null }),
+      () => new Promise<Response>(() => {}),
+      false
+    );
+    expect(text.trim()).toBe('');
+  });
+
+  it('after Byt hit says that card reads go here, and keeps the focus on it', async () => {
+    let reader = 'a';
+    let posts = 0;
+    await show(
+      () => json({ competition_id: reader }),
+      () => json({ competition_id: posts++ === 0 ? reader : (reader = 'b') })
+    );
+    // Present before its text, or a screen reader does not announce it.
+    const status = document.querySelector<HTMLElement>('[role="status"]');
+    const button = document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!;
+    button.focus();
+    button.click();
+    await new Promise((r) => setTimeout(r));
+    expect(document.querySelector('[data-testid="readers-elsewhere"]')).toBeNull();
+    expect(status?.textContent).toContain('Avläsningar går nu hit.');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement!.contains(status)).toBe(true);
+  });
+
+  it('a switch refused for good takes the button away and says where to switch', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let posts = 0;
+    await show(
+      () => json({ competition_id: 'a' }),
+      () => (posts++ === 0 ? json({ error: 'boom' }, 500) : json({ error: 'operator_only' }, 403))
+    );
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(document.querySelector('[data-testid="readers-switch"]')).toBeNull();
+    expect(document.body.textContent).toContain('Byt på operatörsdatorn.');
   });
 
   it('after a failed claim offers the switch, not the operator computer', async () => {

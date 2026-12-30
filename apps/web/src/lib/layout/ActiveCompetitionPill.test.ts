@@ -42,7 +42,7 @@ describe('ActiveCompetitionPill', () => {
           };
       return new Response(JSON.stringify(body), { status: 200 });
     }) as unknown as typeof fetch;
-    await activeCompetition.init();
+    await activeCompetition.refreshReader();
     component = mount(ActiveCompetitionPill, { target: document.body, props: {} });
     document.querySelector<HTMLElement>('[data-testid="active-comp-pill"]')!.click();
     await settle();
@@ -51,5 +51,34 @@ describe('ActiveCompetitionPill', () => {
     expect(posts).toEqual([]);
     expect(goto).toHaveBeenCalledWith('/competition/c1/readout');
     expect(document.querySelector('[data-testid="active-comp-panel"]')).toBeNull();
+  });
+
+  it('its name holds the shown competition and who has the readers (WCAG 2.5.3)', async () => {
+    let reader: string | null = 'c2';
+    const competitions = ['c1', 'c2'].map((id) => ({
+      id,
+      name: `Etapp ${id}`,
+      date: '2026-10-10',
+      created_at_ms: 1,
+    }));
+    global.fetch = vi.fn(async (input: string | URL | Request) =>
+      String(input).includes('active-competition')
+        ? new Response(JSON.stringify({ competition_id: reader }))
+        : new Response(JSON.stringify({ competitions }))
+    ) as unknown as typeof fetch;
+    await activeCompetition.view('c1');
+    await activeCompetition.refreshList();
+    component = mount(ActiveCompetitionPill, { target: document.body, props: {} });
+    await settle();
+    const pill = document.querySelector<HTMLElement>('[data-testid="active-comp-pill"]')!;
+    // No label of its own: the content is the name.
+    expect(pill.getAttribute('aria-label')).toBeNull();
+    expect(pill.textContent).toContain('Etapp c1');
+    expect(pill.textContent).toContain('Läsarna: Etapp c2');
+    // One the list does not have yet is not "no competition".
+    reader = 'c3';
+    await activeCompetition.refreshReader();
+    await settle();
+    expect(pill.textContent).not.toContain('ingen tävling');
   });
 });

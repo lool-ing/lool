@@ -91,10 +91,10 @@
   let focusedHash = '';
   $effect(() => {
     const id = page.url.hash.slice(1);
-    // The competition sections exist only once the active competition has
-    // loaded, so wait for it; the id is read so a late arrival re-runs this.
-    if (!id || !root || !activeCompetition.initialized || focusedHash === id) return;
-    void activeCompetition.id;
+    // The competition sections exist only once the competition has loaded, so
+    // wait for it; the id is read so a late arrival re-runs this.
+    if (!id || !root || !compKnown || focusedHash === id) return;
+    void currentCompId;
     const heading = root.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"] h3`);
     if (!heading) return;
     focusedHash = id;
@@ -273,7 +273,10 @@
   /** id → setTimeout handle */
   const revealTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 
-  const currentCompId = $derived(activeCompetition.id);
+  // Only one the list has: nothing is loaded or saved for an id alone.
+  const currentCompId = $derived(activeCompetition.value?.id ?? null);
+  /** Which competition, or that there is none. */
+  const compKnown = $derived(currentCompId !== null || activeCompetition.settled);
 
   /** One token per load: a list that arrives for the competition the
    * operator has left, or after a newer load, is dropped. */
@@ -497,7 +500,7 @@
         ? t('settings.group.competition', { name: activeCompetition.value.name })
         : t('settings.group.competitionPlain')}
     </h2>
-    {#if !currentCompId && !activeCompetition.initialized}
+    {#if !compKnown}
       <p class="muted">{t('settings.integrations.loading')}</p>
     {:else if !currentCompId}
       <p class="muted no-competition" data-testid="settings-no-competition">

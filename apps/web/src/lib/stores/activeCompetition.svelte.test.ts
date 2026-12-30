@@ -17,7 +17,17 @@ let listCalls: number;
 /** A claim for this competition waits until released. */
 let held: { id: string; answer: (reader: string) => void } | null;
 let holdClaimFor: string | null;
+let listFails: boolean;
+/** While true, an answer about the readers waits here; it says what was true
+ * when it was asked for. */
+let holdReads: boolean;
+let heldReads: Array<() => void>;
+let heldSwitch: (() => void) | null;
+let holdSwitch: boolean;
 
+const settle = () => new Promise((r) => setTimeout(r));
+/** A page without a competition in its address. */
+const NO_COMPETITION = null;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 async function load(): Promise<Store> {
@@ -34,15 +44,32 @@ beforeEach(() => {
   listCalls = 0;
   held = null;
   holdClaimFor = null;
+  listFails = false;
+  holdReads = false;
+  heldReads = [];
+  heldSwitch = null;
+  holdSwitch = false;
   sessionStorage.clear();
   vi.restoreAllMocks();
   global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/competitions') {
       listCalls++;
-      return json({ competitions: listed.map((id) => ({ id, name: id })) });
+      return listFails
+        ? json({ error: 'boom' }, 500)
+        : json({ competitions: listed.map((id) => ({ id, name: id })) });
     }
     if (init?.method === 'POST') {
-      const id = (JSON.parse(String(init.body)) as { competition_id: string }).competition_id;
+      const body = JSON.parse(String(init.body)) as {
+        competition_id: string;
+        only_if_unset?: boolean;
+      };
+      const id = body.competition_id;
+      if (body.only_if_unset !== true) {
+        reader = id;
+        const answer = json({ competition_id: id });
+        if (!holdSwitch) return answer;
+        return new Promise<Response>((resolve) => (heldSwitch = () => resolve(answer)));
+      }
       claims.push(id);
       if (holdClaimFor !== null && id === holdClaimFor)
         return new Promise<Response>((resolve) => {
@@ -53,14 +80,19 @@ beforeEach(() => {
         ? json({ competition_id: (reader ??= id) })
         : json({ error: 'x' }, claimStatus);
     }
-    return readFails ? json({ error: 'boom' }, 500) : json({ competition_id: reader });
+    const answer = readFails ? json({ error: 'boom' }, 500) : json({ competition_id: reader });
+    if (!holdReads) return answer;
+    return new Promise<Response>((resolve, reject) => {
+      heldReads.push(() => resolve(answer));
+      init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error));
+    });
   }) as unknown as typeof fetch;
 });
 
 describe('the competition on screen', () => {
   it('a page with no competition in its address keeps the one it first showed', async () => {
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     reader = 'b';
     await store.refreshReader();
     expect(store.id).toBe('a');
@@ -69,17 +101,17 @@ describe('the competition on screen', () => {
 
   it('a reload keeps the competition this tab was looking at', async () => {
     const first = await load();
-    await first.init();
+    await first.view(NO_COMPETITION);
     await first.view('b');
     const reloaded = await load();
-    await reloaded.init();
+    await reloaded.view(NO_COMPETITION);
     expect(reloaded.id).toBe('b');
   });
 
   it('works without storage, and with a stored id that is unknown', async () => {
     sessionStorage.setItem('lool.viewedCompetition', 'gone');
     const stale = await load();
-    await stale.init();
+    await stale.view(NO_COMPETITION);
     expect(stale.id).toBe('a');
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied');
@@ -88,7 +120,7 @@ describe('the competition on screen', () => {
       throw new Error('denied');
     });
     const without = await load();
-    await without.init();
+    await without.view(NO_COMPETITION);
     await without.view('b');
     expect(without.id).toBe('b');
   });
@@ -98,18 +130,82 @@ describe('the competition on screen', () => {
     listed = [];
     reader = null;
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     expect(store.id).toBeNull();
     expect(sessionStorage.getItem('lool.viewedCompetition')).toBeNull();
   });
 
   it('an unknown id in the address does not stick', async () => {
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     await store.view('b');
     await store.view('nope');
-    await store.view(null as unknown as string);
+    await store.view(NO_COMPETITION);
     expect(store.id).toBe('b');
+  });
+
+  it('one created a moment ago is kept, unconfirmed, until a list has it', async () => {
+    const store = await load();
+    await store.view('a');
+    await store.refreshList();
+    listed = ['a', 'b', 'c', 'new'];
+    listFails = true;
+    await store.view('new');
+    await store.view(NO_COMPETITION);
+    await store.refreshReader();
+    // Not A: a setting saved now would go to the wrong competition.
+    expect(store.id).toBe('new');
+    expect(store.value).toBeNull();
+    listFails = false;
+    await store.refreshReader();
+    expect(store.value?.id).toBe('new');
+    expect(sessionStorage.getItem('lool.viewedCompetition')).toBe('new');
+  });
+
+  it('a list asked for before it was opened does not say it is gone', async () => {
+    const store = await load();
+    await store.view('a');
+    await store.refreshList();
+    const answering = global.fetch;
+    let answer!: () => void;
+    const old = json({ competitions: listed.map((id) => ({ id, name: id })) });
+    global.fetch = vi.fn(
+      () => new Promise<Response>((r) => (answer = () => r(old)))
+    ) as unknown as typeof fetch;
+    const asked = store.refreshList();
+    global.fetch = answering;
+    listFails = true;
+    listed = ['a', 'b', 'c', 'new'];
+    await store.view('new');
+    await store.view(NO_COMPETITION);
+    answer();
+    await asked;
+    expect(store.id).toBe('new');
+  });
+
+  it('after a list that failed at load it is asked for again, with the same readers', async () => {
+    sessionStorage.setItem('lool.viewedCompetition', 'b');
+    listFails = true;
+    const store = await load();
+    await store.view(NO_COMPETITION);
+    await store.refreshReader();
+    expect(store.value).toBeNull();
+    listFails = false;
+    await store.refreshReader();
+    expect(store.value?.id).toBe('b');
+  });
+
+  it('one deleted in another tab leaves none chosen, not another one', async () => {
+    const store = await load();
+    await store.view('a');
+    await store.view('b');
+    await store.view(NO_COMPETITION);
+    await store.refreshList();
+    listed = ['a', 'c'];
+    await store.refreshList();
+    await store.refreshReader();
+    expect(store.id).toBeNull();
+    expect(store.value).toBeNull();
   });
 });
 
@@ -118,7 +214,7 @@ describe('the readers', () => {
     reader = null;
     claimStatus = 500;
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     await store.view('b');
     expect(store.canSwitch).toBe(true);
     claimStatus = 200;
@@ -130,7 +226,7 @@ describe('the readers', () => {
   it('a claim that never reached the edge is tried again', async () => {
     reader = null;
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     const answering = global.fetch;
     global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') throw new TypeError('Failed to fetch');
@@ -146,7 +242,7 @@ describe('the readers', () => {
   it('a refused claim hides the switch and is not tried again', async () => {
     claimStatus = 403;
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     await store.view('b');
     await store.refreshReader();
     expect(store.canSwitch).toBe(false);
@@ -157,9 +253,9 @@ describe('the readers', () => {
     reader = null;
     claimStatus = 500;
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     await store.view('b');
-    await store.view(null as unknown as string);
+    await store.view(NO_COMPETITION);
     claims = [];
     await store.refreshReader();
     expect(claims).toEqual([]);
@@ -169,33 +265,124 @@ describe('the readers', () => {
     reader = 'c';
     holdClaimFor = 'a';
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     void store.view('a');
-    await store.view('b');
-    expect(store.claiming).toBe(false);
-    held!.answer('a');
-    await new Promise((r) => setTimeout(r));
+    await settle();
+    const onB = store.view('b');
+    expect(store.id).toBe('b');
     expect(store.readerId).toBe('c');
+    held!.answer('a');
+    await onB;
+    expect(store.readerId).toBe('c');
+  });
+
+  it('a refusal stays through a later server error', async () => {
+    claimStatus = 403;
+    const store = await load();
+    await store.view('b');
+    claimStatus = 500;
+    await store.view('c');
+    await store.refreshReader();
+    expect(store.canSwitch).toBe(false);
+  });
+
+  it('two slow reads: the later question decides', async () => {
+    claimStatus = 403;
+    reader = 'b';
+    const store = await load();
+    holdReads = true;
+    void store.view('a');
+    await settle();
+    reader = 'a';
+    void store.view('b');
+    await settle();
+    holdReads = false;
+    // The newest answers first, where there is more than one on its way.
+    for (const answer of heldReads.reverse()) {
+      answer();
+      await settle();
+    }
+    await settle();
+    expect(store.readerId).toBe('a');
+  });
+
+  it('a slow "Byt hit" does not hide a switch made elsewhere since', async () => {
+    const store = await load();
+    await store.view('b');
+    holdSwitch = true;
+    void store.set('b');
+    await settle();
+    reader = 'c';
+    void store.refreshReader();
+    await settle();
+    heldSwitch!();
+    await settle();
+    expect(store.readerId).toBe('c');
+  });
+
+  it('a request that hangs is given up, and the next one asks again', async () => {
+    const store = await load();
+    await store.refreshList();
+    const givenUp = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(givenUp.signal);
+    holdReads = true;
+    void store.refreshReader();
+    await settle();
+    holdReads = false;
+    givenUp.abort();
+    // With the queue free, a switch goes through.
+    await Promise.race([
+      store.set('b'),
+      new Promise((_, no) => setTimeout(() => no(new Error('still waiting')), 500)),
+    ]);
+    await settle();
+    expect(store.readerId).toBe('b');
+    expect(AbortSignal.timeout).toHaveBeenCalled();
   });
 
   it('are unknown, not "none", until one read has answered', async () => {
     readFails = true;
     const store = await load();
-    await store.init();
+    await store.view(NO_COMPETITION);
     expect(store.readerId).toBeUndefined();
     readFails = false;
     await store.refreshReader();
     expect(store.readerId).toBe('a');
   });
 
-  it('the list is fetched once per move, also when it lacks the competition', async () => {
-    listed = [];
+  it('the list is fetched again until it has their competition, and then no more', async () => {
     const store = await load();
+    await store.view('a');
+    listed = ['a', 'b', 'c', 'new'];
+    reader = 'new';
     await store.refreshReader();
+    listFails = true;
     await store.refreshReader();
-    expect(listCalls).toBe(1);
-    reader = 'b';
+    expect(store.reader).toBeNull();
+    listFails = false;
     await store.refreshReader();
-    expect(listCalls).toBe(2);
+    expect(store.reader?.id).toBe('new');
+    listCalls = 0;
+    await store.refreshReader();
+    expect(listCalls).toBe(0);
+  });
+
+  it('none: the opened competition takes them, also when it was there before', async () => {
+    const store = await load();
+    await store.view('b');
+    // The readers' competition is deleted in another tab.
+    reader = null;
+    await store.refreshReader();
+    expect(store.readerId).toBe('b');
+  });
+
+  it('none: an address that the list says does not exist asks for nothing', async () => {
+    reader = null;
+    const store = await load();
+    await store.view('nope');
+    claims = [];
+    await store.refreshReader();
+    expect(claims).toEqual([]);
+    expect(store.value).toBeNull();
   });
 });

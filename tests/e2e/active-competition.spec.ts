@@ -93,8 +93,12 @@ test('readout for B says the readers are on A; switching moves them and A says s
   await expect(other.getByTestId('active-comp-pill')).toContainText(names.b);
   await expect(other.getByTestId('active-comp-readers')).toContainText(names.a);
 
-  await other.getByTestId('readers-switch').click();
+  await other.getByTestId('readers-switch').press('Enter');
   await expect(notice).toHaveCount(0);
+  const here = other.getByTestId('readers-here');
+  await expect(here).toHaveText('Avläsningar går nu hit.');
+  // The button had the focus; it goes to what is said instead of the page's top.
+  expect(await here.evaluate((el) => document.activeElement === el.parentElement)).toBe(true);
   expect(await readCard(request, ANNA)).toBe(b);
   await expect(other.getByTestId('card-number').first()).toHaveText(String(ANNA));
   // The tab already open for A notices by itself.
@@ -140,6 +144,38 @@ test('a computer that may not switch: no button, and Starta acts on the one on s
   await expect(page.getByTestId('readers-elsewhere')).toContainText(names.a);
   await expect(page.getByTestId('readers-switch')).toHaveCount(0);
 });
+
+for (const [what, button, started] of [
+  ['start-race', 'start-race', false],
+  ['reset-race', 'reset-race', true],
+] as const)
+  test(`${what} during a slow start-up acts on the address, not on what the tab showed before`, async ({
+    page,
+    request,
+  }) => {
+    const stamp = Date.now();
+    const seed = async (name: string) =>
+      (await seedCompetition(request, { controls: 3, start: started, name: `${name} ${stamp}` }))
+        .competitionId;
+    const b = await seed('Etapp två');
+    const a = await seed('Etapp ett');
+    await page.addInitScript((id) => sessionStorage.setItem('lool.viewedCompetition', id), a);
+    // Who has the readers is not answered until the end.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route('**/api/sessions/active-competition', async (r) => {
+      await held;
+      await r.continue();
+    });
+    await page.goto(`/competition/${b}/readout`);
+    await page.getByTestId(`${button}-btn`).click();
+    const sent = page.waitForRequest((r) => r.url().endsWith(`/${what}`) && r.method() === 'POST');
+    await page.getByTestId(`${button}-confirm`).click();
+    expect((await sent).url()).toContain(`/competitions/${b}/${what}`);
+    await expect(page.getByTestId('active-comp-pill')).toContainText(`Etapp två ${stamp}`);
+    release();
+    await expect(page.getByTestId('readers-elsewhere')).toContainText(`Etapp ett ${stamp}`);
+  });
 
 test('at 375 px the notice fits and its button is a full target', async ({
   page,
@@ -221,8 +257,8 @@ test('Ny tävling and Avbryt leaves the competition on screen', async ({ page, r
   await expect(page.getByTestId('active-comp-pill')).toContainText(names.b);
 });
 
-test('a competition deleted elsewhere is not kept on screen', async ({ page, request }) => {
-  const { names } = await twoStages(request);
+test('a competition deleted elsewhere leaves none on screen, not another one', async ({ page, request }) => {
+  await twoStages(request);
   const name = `Tom ${Date.now()}`;
   const made = await request.post(`${BASE}/api/competitions`, {
     data: { name, date: '2026-10-09' },
@@ -232,7 +268,8 @@ test('a competition deleted elsewhere is not kept on screen', async ({ page, req
   await page.locator('.sidebar').getByText('Tävlingar', { exact: true }).click();
   await expect(page.getByTestId('active-comp-pill')).toContainText(name);
   expect((await request.delete(`${BASE}/api/competitions/${id}`)).status()).toBe(204);
-  await expect(page.getByTestId('active-comp-pill').locator('.name')).toHaveText(names.a, {
-    timeout: 10_000,
-  });
+  await expect(page.getByTestId('active-comp-pill').locator('.name')).toHaveText(
+    'Ingen tävling vald',
+    { timeout: 10_000 }
+  );
 });

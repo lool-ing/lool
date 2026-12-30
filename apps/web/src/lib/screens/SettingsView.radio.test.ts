@@ -45,12 +45,15 @@ let patches: Array<{ url: string; body: unknown }>;
 /** When set, every PATCH waits until the test releases it. */
 let holdPatches: boolean;
 let heldPatches: Array<() => void>;
+/** The competitions listed; null: the list cannot be read. */
+let listed: string[] | null;
 
 function installFetch(): void {
   radioGets = {};
   patches = [];
   holdPatches = false;
   heldPatches = [];
+  listed = ['A', 'B'];
   global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const json = (body: unknown) =>
@@ -69,7 +72,10 @@ function installFetch(): void {
         radioGets[m[1]!] = { resolve: (b) => resolve(json(b)) };
       });
     }
-    if (/\/api\/competitions$/.test(url)) return json({ competitions: [] });
+    if (/\/api\/competitions$/.test(url)) {
+      if (listed === null) return new Response('{}', { status: 500 });
+      return json({ competitions: listed.map((id) => ({ id, name: `Etapp ${id}` })) });
+    }
     if (url.includes('/liveresultat/')) return json({ liveresultat_id: null, has_password: false });
     if (url.includes('/event-codes')) return json({ codes: [] });
     if (url.includes('/settings/integrations')) return json({ integrations: [] });
@@ -134,6 +140,23 @@ describe('SettingsView — ROC section', () => {
     expect(patches).toHaveLength(1);
     expect(patches[0]!.url).toContain('/competitions/B/radio/settings');
     expect((patches[0]!.body as { roc_competition_id: string }).roc_competition_id).toBe('555');
+  });
+
+  it('for one just created that no list has yet: nothing is loaded or saved for another', async () => {
+    await activeCompetition.refreshList();
+    listed = null;
+    await activeCompetition.view('NEW');
+    await activeCompetition.view(null);
+    component = mount(SettingsView, { target: document.body });
+    await settle();
+    expect(Object.keys(radioGets)).toEqual([]);
+    expect(saveButton()).toBeNull();
+    // The list comes back.
+    listed = ['A', 'B', 'NEW'];
+    await activeCompetition.refreshReader();
+    await settle();
+    expect(Object.keys(radioGets)).toEqual(['NEW']);
+    expect(document.body.textContent).toContain('Etapp NEW');
   });
 
   it('a save left running in the old competition neither locks nor unlocks the new one', async () => {

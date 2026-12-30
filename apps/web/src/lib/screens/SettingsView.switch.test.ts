@@ -35,7 +35,8 @@ function installFetch(): void {
       );
     if (url.includes('/liveresultat/')) return json({ liveresultat_id: null, has_password: false });
     if (url.includes('/event-codes')) return json({ codes: [] });
-    if (/\/api\/competitions$/.test(url)) return json({ competitions: [] });
+    if (/\/api\/competitions$/.test(url))
+      return json({ competitions: ['A', 'B'].map((id) => ({ id, name: id })) });
     if (url.includes('/settings/integrations')) return json({ integrations: [] });
     return json({});
   }) as unknown as typeof fetch;

@@ -141,10 +141,12 @@ describe('RacePhaseControl', () => {
       let release!: () => void;
       holdSwitch = new Promise<void>((r) => (release = r));
       const switched = activeCompetition.set('c2');
+      await settle();
       holdSwitch = null;
-      await activeCompetition.view('c1');
+      const viewed = activeCompetition.view('c1');
+      await activeCompetition.refreshList();
       release();
-      await switched;
+      await Promise.all([switched, viewed]);
       component = mount(RacePhaseControl, { target: document.body });
       await settle();
       await click(what === 'start-race' ? 'start-race-btn' : 'reset-race-btn');

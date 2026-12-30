@@ -42,10 +42,7 @@
   const readerId = $derived(activeCompetition.readerId);
   // The pill names the competition on screen; say so when the readers have another.
   const elsewhere = $derived(
-    active !== null &&
-      !activeCompetition.claiming &&
-      readerId !== undefined &&
-      readerId !== active.id
+    active !== null && readerId !== undefined && readerId !== active.id
   );
 
   // Recent-first ordering. Created_at_ms is monotonic per row so this
@@ -113,7 +110,6 @@
     onclick={toggle}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label={active === null ? t('active.choose') : t('active.switch')}
     data-testid="active-comp-pill"
   >
     <div class="pill-inner">
@@ -126,9 +122,9 @@
         <span class="date">{active.date}</span>
         {#if elsewhere}
           <span class="readers" data-testid="active-comp-readers">
-            {activeCompetition.reader
-              ? t('active.readers', { name: activeCompetition.reader.name })
-              : t('active.readers.none')}
+            {readerId === null
+              ? t('active.readers.none')
+              : t('active.readers', { name: activeCompetition.reader?.name ?? '…' })}
           </span>
         {/if}
       {/if}

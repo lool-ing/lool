@@ -402,7 +402,7 @@ describe('GuessSettingsPanel', () => {
           ? { competitions: [competition({ result_form: 'guess_time', race_started_at_ms: 5 })] }
           : {}
     );
-    await activeCompetition.init();
+    await activeCompetition.refreshReader();
     // Reset elsewhere since the sidebar loaded: this page's read says so.
     await open(competition({ result_form: 'guess_time' }));
     expect($<HTMLInputElement>('guess-form-standard')!.disabled).toBe(false);

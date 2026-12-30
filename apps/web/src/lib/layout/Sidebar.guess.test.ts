@@ -32,7 +32,7 @@ describe('Sidebar in a guess competition', () => {
         headers: { 'content-type': 'application/json' },
       });
     }) as unknown as typeof fetch;
-    await activeCompetition.init();
+    await activeCompetition.refreshReader();
     const went: string[] = [];
     const component = mount(Sidebar, {
       target: document.body,
