@@ -125,6 +125,8 @@ export function createCardSubscription(opts: CardSubscriptionOpts): CardSubscrip
         void opts
           .classifyCard(cardNumber, replay)
           .then(({ isUnmatched, cardHolderHint, isNew }) => {
+            // Left meanwhile: what is on screen now may be another competition.
+            if (closed) return;
             opts.onCardRead(
               cardNumber,
               cardHolderHint ?? inlineHint,
@@ -134,6 +136,7 @@ export function createCardSubscription(opts: CardSubscriptionOpts): CardSubscrip
             );
           })
           .catch(() => {
+            if (closed) return;
             // Resolver failed — best-effort treat as unclassified so
             // the caller still sees the read and can decide.
             opts.onCardRead(cardNumber, inlineHint, 'unclassified', replay);

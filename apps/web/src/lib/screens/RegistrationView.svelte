@@ -27,7 +27,7 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { t } from '#lib/i18n/index.ts';
   import { userMessage } from '#lib/api/userMessage.ts';
-  import { cardQueue, type QueuedCard } from '#lib/stores/cardQueue.svelte.ts';
+  import { createCardQueue, type QueuedCard } from '#lib/stores/cardQueue.svelte.ts';
   import { createCardSubscription } from '#lib/services/cardSubscription.ts';
   import {
     getCompetition,
@@ -59,6 +59,7 @@
   let resolvedClasses: ClassDTO[] = $state(untrack(() => classes));
 
   // --- state ----------------------------------------------------------------
+  const cardQueue = createCardQueue();
   /** Card currently mounted in the WalkupModal. Distinct from
    * cardQueue.current because we lift it OUT of the queue when the
    * modal opens; the queue holds only PENDING cards (the "N i kö" badge
@@ -104,12 +105,6 @@
   }
 
   onMount(() => {
-    // Carry-over from a prior mount — if the user navigated back and the
-    // queue still has entries, open the modal immediately. Rare in
-    // practice (we drain on unmount below) but harmless to handle.
-    if (currentCard === null && cardQueue.count > 0) {
-      currentCard = cardQueue.pop();
-    }
     // Fetch competition + classes when the route shell didn't pre-load
     // them (mirrors the v1 ReadoutView pattern — thin shell, the
     // view fetches its own data).
@@ -151,11 +146,6 @@
   });
 
   onDestroy(() => {
-    // Drain the queue on unmount so stale entries don't carry across
-    // navigation to /readout (which has different semantics — it
-    // doesn't enqueue at all). Defensive against tab close without
-    // explicit pop().
-    cardQueue.clear();
     if (subscription) subscription.disconnect();
     if (toastTimer) clearTimeout(toastTimer);
   });
