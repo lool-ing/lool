@@ -32,10 +32,10 @@ async function importXml(
 
 export async function seedCompetition(
   request: APIRequestContext,
-  opts: { controls: number; start?: boolean }
+  opts: { controls: number; start?: boolean; name?: string }
 ): Promise<{ competitionId: string }> {
   const created = await request.post(`${BASE}/api/competitions`, {
-    data: { name: `Designlabb ${Date.now()}`, date: '2026-10-09' },
+    data: { name: opts.name ?? `Designlabb ${Date.now()}`, date: '2026-10-09' },
   });
   expect(created.status()).toBe(201);
   const { id } = (await created.json()) as { id: string };

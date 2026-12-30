@@ -25,11 +25,9 @@
     stationStatus?: StationStatus;
     stationSerial?: string;
     readoutBadge?: number | null;
-    /** Whether ANY competition is currently active (URL match OR
-     * sticky session pointer from the activeCompetition store). Used
-     * solely to disable comp-scoped nav items when no competition has
-     * been picked yet — once one is, the pill shows it and the nav
-     * routes the operator there from any page. */
+    /** The competition on screen, once the list has it (the
+     * activeCompetition store). Used solely to disable comp-scoped nav
+     * items until then. */
     activeCompId?: string | null;
   }
 
@@ -42,10 +40,9 @@
     activeCompId = null,
   }: Props = $props();
 
-  // Comp-scoped items are disabled ONLY when no competition exists in
-  // the system yet (first-boot). Once the operator has picked any
-  // competition, the activeCompetition store keeps a sticky pointer so
-  // navigating to "Tävlingar" (route '/') no longer destroys context.
+  // Comp-scoped items are disabled until the competition on screen is known.
+  // The activeCompetition store keeps the last one shown, so navigating to
+  // "Tävlingar" (route '/') does not destroy context.
   const compScopedDisabled = $derived(activeCompId === null);
   // ADR-0019: a guess competition's own screens, under the race's own name.
   const guessRace = $derived(

@@ -730,6 +730,11 @@ describe('write gate — operator-only routes (no competition of their own)', ()
       payload: { meos_allow_without_password: true },
     },
     { method: 'POST' as const, url: '/api/sessions/active-competition', payload: {} },
+    {
+      method: 'POST' as const,
+      url: '/api/sessions/active-competition',
+      payload: { competition_id: 'comp-access-1', only_if_unset: true },
+    },
     { method: 'DELETE' as const, url: '/api/sessions/active-competition', payload: undefined },
     { method: 'POST' as const, url: '/api/sessions/reconnect-bridge', payload: {} },
     {

@@ -2,15 +2,15 @@
 //
 // Unit tests for the cardQueue Svelte 5 runes FIFO store.
 //
-// Mirrors the tweaks.svelte.test.ts pattern — module-scoped singleton,
-// reset between tests via afterEach(cardQueue.clear) so state doesn't
-// leak. Each test exercises one of the 8 behaviors locked by
+// A fresh queue for each test, as each registration desk has. Each test
+// exercises one of the 8 behaviors locked by
 
-import { describe, it, expect, afterEach } from 'vitest';
-import { cardQueue, type QueuedCard } from './cardQueue.svelte.ts';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { createCardQueue, type QueuedCard } from './cardQueue.svelte.ts';
 
-afterEach(() => {
-  cardQueue.clear();
+let cardQueue: ReturnType<typeof createCardQueue>;
+beforeEach(() => {
+  cardQueue = createCardQueue();
 });
 
 describe('cardQueue runes store', () => {
@@ -66,14 +66,12 @@ describe('cardQueue runes store', () => {
     expect(cardQueue.count).toBe(0);
   });
 
-  it('clear empties the queue and resets count to 0', () => {
+  it('two queues share no cards', () => {
+    const other = createCardQueue();
     cardQueue.push(1, null);
-    cardQueue.push(2, null);
-    cardQueue.push(3, null);
-    expect(cardQueue.count).toBe(3);
-    cardQueue.clear();
-    expect(cardQueue.count).toBe(0);
-    expect(cardQueue.current).toBeNull();
+    expect(other.count).toBe(0);
+    expect(other.current).toBeNull();
+    expect(other.push(1, null)).toBe(true);
   });
 
   it('hint=null and hint="" stored verbatim (caller controls normalization)', () => {

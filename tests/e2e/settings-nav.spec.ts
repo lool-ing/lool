@@ -337,10 +337,8 @@ for (const [state, error, text] of [
   });
 }
 
-// Switching competition through the sidebar picker (activeCompetition.set)
-// while the settings page is open. The picker also navigates to the new
-// competition's readout; that route is held back so the settings page stays
-// mounted, as it does for the moment a slow load takes to land.
+// From one competition's settings to another's, the way there is: the sidebar
+// picker goes to B's readout, and the menu back to the settings page, now B's.
 async function twoCompetitions(
   page: Page,
   request: APIRequestContext
@@ -354,16 +352,15 @@ async function twoCompetitions(
   expect(nameB, 'competition B is listed').not.toBe('');
   // Not the server's shared value: specs in other workers set it too.
   await pinActive(page, a);
-  await page.route('**/src/routes/competition/**', () => {
-    /* never answered: the readout does not open */
-  });
   return { a, b, nameB };
 }
 
 async function switchTo(page: Page, name: string): Promise<void> {
   await page.getByTestId('active-comp-pill').click();
   await page.getByTestId('active-comp-panel').getByRole('option', { name }).click();
-  await expect(page.getByTestId('active-comp-pill')).toContainText(name);
+  await expect(page.getByTestId('readout-view')).toBeVisible();
+  await page.locator('.sidebar').getByText('Inställningar', { exact: true }).click();
+  await expect(page.getByTestId('settings-group-competition')).toContainText(name);
 }
 
 test('a late Liveresultat and helper-code load for the old competition is ignored', async ({

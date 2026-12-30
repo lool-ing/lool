@@ -45,12 +45,15 @@ let patches: Array<{ url: string; body: unknown }>;
 /** When set, every PATCH waits until the test releases it. */
 let holdPatches: boolean;
 let heldPatches: Array<() => void>;
+/** The competitions listed; null: the list cannot be read. */
+let listed: string[] | null;
 
 function installFetch(): void {
   radioGets = {};
   patches = [];
   holdPatches = false;
   heldPatches = [];
+  listed = ['A', 'B'];
   global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const json = (body: unknown) =>
@@ -69,7 +72,10 @@ function installFetch(): void {
         radioGets[m[1]!] = { resolve: (b) => resolve(json(b)) };
       });
     }
-    if (/\/api\/competitions$/.test(url)) return json({ competitions: [] });
+    if (/\/api\/competitions$/.test(url)) {
+      if (listed === null) return new Response('{}', { status: 500 });
+      return json({ competitions: listed.map((id) => ({ id, name: `Etapp ${id}` })) });
+    }
     if (url.includes('/liveresultat/')) return json({ liveresultat_id: null, has_password: false });
     if (url.includes('/event-codes')) return json({ codes: [] });
     if (url.includes('/settings/integrations')) return json({ integrations: [] });
@@ -96,7 +102,7 @@ describe('SettingsView — ROC section', () => {
 
   beforeEach(async () => {
     installFetch();
-    await activeCompetition.set('A');
+    await activeCompetition.view('A');
   });
   afterEach(() => {
     if (component) void unmount(component);
@@ -115,7 +121,7 @@ describe('SettingsView — ROC section', () => {
     expect(patches).toHaveLength(0);
 
     // The operator switches to B before A answers.
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     expect(saveButton().disabled).toBe(true);
 
@@ -136,6 +142,39 @@ describe('SettingsView — ROC section', () => {
     expect((patches[0]!.body as { roc_competition_id: string }).roc_competition_id).toBe('555');
   });
 
+  it('for one just created that no list has yet: nothing is loaded or saved for another', async () => {
+    await activeCompetition.refreshList();
+    listed = null;
+    await activeCompetition.view('NEW');
+    await activeCompetition.view(null);
+    component = mount(SettingsView, { target: document.body });
+    await settle();
+    expect(Object.keys(radioGets)).toEqual([]);
+    expect(saveButton()).toBeNull();
+    // The list comes back.
+    listed = ['A', 'B', 'NEW'];
+    await activeCompetition.refreshReader();
+    await settle();
+    expect(Object.keys(radioGets)).toEqual(['NEW']);
+    expect(document.body.textContent).toContain('Etapp NEW');
+  });
+
+  it('one deleted in another tab while its settings load: a late answer brings no form back', async () => {
+    await activeCompetition.view(null);
+    component = mount(SettingsView, { target: document.body });
+    await settle();
+    expect(saveButton().disabled).toBe(true);
+    listed = ['B'];
+    await activeCompetition.refreshList();
+    await settle();
+    radioGets['A']!.resolve(status('A', '111', true));
+    await settle();
+    expect(saveButton()).toBeNull();
+    expect(document.querySelector('[data-testid="settings-no-competition"]')).not.toBeNull();
+    // Not B's either.
+    expect(Object.keys(radioGets)).toEqual(['A']);
+  });
+
   it('a save left running in the old competition neither locks nor unlocks the new one', async () => {
     component = mount(SettingsView, { target: document.body });
     await settle();
@@ -147,7 +186,7 @@ describe('SettingsView — ROC section', () => {
     expect(saveButton().disabled).toBe(true);
 
     // The operator switches to B while A's save is still in flight.
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     radioGets['B']!.resolve(status('B', '555', true));
     await settle();

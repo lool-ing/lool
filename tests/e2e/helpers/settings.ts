@@ -10,7 +10,10 @@ import { expect, type Page } from '@playwright/test';
  * make this page see `id` as the active one. */
 export async function pinActive(page: Page, id: string): Promise<void> {
   await page.route('**/api/sessions/active-competition', (r) =>
-    r.request().method() === 'GET' ? r.fulfill({ json: { competition_id: id } }) : r.continue()
+    // The read and an opened page's claim; a switch by the operator goes through.
+    r.request().method() === 'GET' || r.request().postDataJSON()?.only_if_unset
+      ? r.fulfill({ json: { competition_id: id } })
+      : r.continue()
   );
 }
 
@@ -18,6 +21,12 @@ export async function prepareSettings(page: Page, id: string): Promise<void> {
   // Every mock goes in before the reload, so no real first answer can land
   // after the fields below are filled.
   await pinActive(page, id);
+  // The page keeps the competition it showed, whatever the readers do: choose
+  // `id` for the reload.
+  await page.addInitScript(
+    (chosen) => sessionStorage.setItem('lool.viewedCompetition', chosen),
+    id
+  );
   await page.route(`**/api/competitions/${id}/liveresultat/event`, (r) =>
     r.fulfill({ json: { name: 'Provtävlingen', is_public: true } })
   );

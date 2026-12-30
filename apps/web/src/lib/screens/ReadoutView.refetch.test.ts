@@ -257,6 +257,24 @@ describe('ReadoutView — overlapping readout refetches', () => {
     );
   });
 
+  it('a card lookup that answers after the view is gone opens no walk-up', async () => {
+    const view = mount(ReadoutView, { target: document.body, props: { competitionId: 'c1' } });
+    await settle();
+    mounted = true;
+    sockets[0]!.onmessage!({
+      data: JSON.stringify({ type: 'card_read', payload: { card_number: 1007 } }),
+    });
+    await settle();
+    // On to another competition (issue #37) before the lookup answers.
+    await unmount(view);
+    const unknown = { ...row('', 7), competitor_id: null, competitor_name: null, unmatched: true };
+    held[0]!({ ...readoutBody('Okänd', 7), history: [unknown] });
+    await settle();
+    // The walk-up opens 600 ms after a read.
+    await new Promise((r) => setTimeout(r, 700));
+    expect(goto).not.toHaveBeenCalled();
+  });
+
   it('an unknown first card in a merged refetch still opens its walk-up', async () => {
     component = mount(ReadoutView, { target: document.body, props: { competitionId: 'c1' } });
     await settle();

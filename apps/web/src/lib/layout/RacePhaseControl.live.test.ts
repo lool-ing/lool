@@ -42,7 +42,7 @@ describe('a start or reset that happens elsewhere', () => {
         headers: { 'content-type': 'application/json' },
       });
     }) as unknown as typeof fetch;
-    await activeCompetition.init();
+    await activeCompetition.refreshReader();
     mounted.push(mount(RacePhaseControl, { target: document.body }));
     mounted.push(
       mount(GuessSettingsPanel, {
@@ -69,5 +69,42 @@ describe('a start or reset that happens elsewhere', () => {
     // The planned time moved elsewhere: no "not started" for the old one.
     expect($('guess-not-started')).toBeNull();
     expect($('guess-start-planned')!.textContent).not.toBe('');
+  });
+
+  it('follows a start elsewhere also when each list takes 4 s and the layout asks too', async () => {
+    vi.useFakeTimers();
+    const row = (id: string, race_started_at_ms: number | null) =>
+      ({ id, name: id, date: '2026-12-12', clock_offset_min: 60, race_started_at_ms }) as unknown;
+    let competitions = [row('c1', null)];
+    let reader = 'c1';
+    let slow = false;
+    global.fetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/sessions/active-competition'))
+        return new Response(JSON.stringify({ competition_id: reader }));
+      if (!url.endsWith('/api/competitions')) return new Response('{"undo":null}');
+      const body = JSON.stringify({ competitions });
+      if (slow) await new Promise((r) => setTimeout(r, 4000));
+      return new Response(body);
+    }) as unknown as typeof fetch;
+    await activeCompetition.view('c1');
+    await activeCompetition.refreshList();
+    // Started elsewhere, and the readers moved to one this tab has not listed:
+    // both periodic checks want the list, each asking while the other waits.
+    competitions = [row('c1', Date.now()), row('c2', null)];
+    reader = 'c2';
+    await activeCompetition.refreshReader();
+    slow = true;
+    void activeCompetition.refreshReader();
+    const poll = setInterval(() => void activeCompetition.refreshReader(), 3500);
+    await vi.advanceTimersByTimeAsync(500);
+    mounted.push(mount(RacePhaseControl, { target: document.body }));
+    flushSync();
+    expect($('start-race-btn')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(120_000);
+    clearInterval(poll);
+    flushSync();
+    expect($('reset-race-btn')).not.toBeNull();
+    expect(activeCompetition.reader?.id).toBe('c2');
   });
 });

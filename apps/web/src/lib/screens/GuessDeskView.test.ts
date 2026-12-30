@@ -46,9 +46,6 @@ const ANNA = {
 };
 
 /** A fake edge: guesses per runner as a list, newest last, like the log. */
-let claimFails = false;
-/** The competition the reader sends to, as GET active-competition says. */
-let activeId = 'other';
 /** Web drafts per runner, as GET guesses gives them until a desk guess. */
 let drafts: Record<string, { guess_ms: number; at_ms: number | null }> = {};
 /** The fika guest's web draft (0: none); undefined: no guest listed. */
@@ -143,12 +140,6 @@ function edge(desk: Record<number, Desk>) {
         { competitor_id: 'r2', name: 'Bo Prov', club: null, class_id: 'k', class_name: 'Kort' },
         { competitor_id: 'g1', name: 'Gäst Prov', club: null, class_id: 'f', class_name: 'Fika' },
       ]);
-    if (url.includes('active-competition') && method === 'GET')
-      return json({ competition_id: activeId });
-    if (url.includes('active-competition'))
-      return claimFails
-        ? json({ error: 'secretariat_required' }, 403)
-        : json({ competition_id: 'c1' });
     if (url.includes('/eventor/')) return json({ hit: false });
     if (url.endsWith('/guess-slip'))
       return slipFails
@@ -176,8 +167,6 @@ describe('GuessDeskView', () => {
   let component: ReturnType<typeof mount> | null = null;
   beforeEach(() => {
     captured.opts = null;
-    claimFails = false;
-    activeId = 'other';
     hold = null;
     drafts = {};
     fikaDraft = undefined;
@@ -225,11 +214,10 @@ describe('GuessDeskView', () => {
     await settle();
   };
 
-  it('claims the competition and ignores replayed reads', async () => {
+  it('ignores replayed reads', async () => {
     const { calls } = edge({ 5: { competitor: ANNA, guess_ms: null, draft_ms: null } });
     await open();
     expect(captured.opts!.ignoreReplayCardReads).toBe(true);
-    expect(posts(calls, '/sessions/active-competition')).toHaveLength(1);
     await read(5, true);
     expect(calls.some((c) => c.url.includes('guess-desk'))).toBe(false);
     expect($('guess-runner')).toBeNull();
@@ -569,23 +557,6 @@ describe('GuessDeskView', () => {
     expect($('guess-runner')!.textContent).toContain('Anna Prov');
     expect($('guess-draft')).toBeNull();
     expect(document.body.textContent).not.toContain('32:00,');
-  });
-
-  it('a desk that cannot claim the reader says so', async () => {
-    edge({});
-    claimFails = true;
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    await open();
-    expect($('guess-claim-error')!.textContent).toContain('aktiv');
-  });
-
-  it('a refused claim is no warning when the reader already sends here', async () => {
-    edge({});
-    claimFails = true;
-    activeId = 'c1';
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    await open();
-    expect($('guess-claim-error')).toBeNull();
   });
 
   it('a protected runner is named by the public name in what stays on screen', async () => {

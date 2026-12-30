@@ -34,7 +34,6 @@
   import { createCardSubscription } from '#lib/services/cardSubscription.ts';
   import {
     ApiError,
-    getActiveCompetition,
     getCompetition,
     getGuessDesk,
     getGuessEntrants,
@@ -42,7 +41,6 @@
     lookupEventorBySiCard,
     postGuess,
     printGuessSlip,
-    setActiveCompetition,
     undoGuess,
     type CardRebind,
     type GuessDesk,
@@ -50,6 +48,7 @@
     type GuessRunner,
   } from '#lib/api/client.ts';
   import WalkupModal from '#lib/screens/WalkupModal.svelte';
+  import ReaderElsewhereNotice from '#lib/components/ReaderElsewhereNotice.svelte';
   import CardRebindNotices from '#lib/components/CardRebindNotices.svelte';
   import Button from '#lib/ui/Button.svelte';
   import {
@@ -115,7 +114,6 @@
     });
   });
   let listError = $state(false);
-  let claimError = $state(false);
   let resultForm: string | null = $state(null);
   let autoPrint = $state(false);
   let raceStarted = $state(false);
@@ -166,14 +164,6 @@
     saves[i]!.ref !== null && !saves.slice(0, i).some((x) => x.id === saves[i]!.id && x.ref !== null);
 
   onMount(() => {
-    // Without the claim the reader's reads go to another competition.
-    void setActiveCompetition(competitionId).catch(async (e: unknown) => {
-      console.error('claim failed:', e);
-      // A LAN desk may not claim (ADR-0007): only a reader sending
-      // elsewhere is worth a warning.
-      const active = await getActiveCompetition().catch(() => null);
-      claimError = active?.competition_id !== competitionId;
-    });
     void getCompetition(competitionId)
       .then((r) => {
         classes = r.classes;
@@ -456,9 +446,7 @@
       <p class="warn" role="status" data-testid="guess-not-form">{t('gissa.notForm')}</p>
     {/if}
 
-    {#if claimError}
-      <p class="warn" role="alert" data-testid="guess-claim-error">{t('gissa.claimFailed')}</p>
-    {/if}
+    <ReaderElsewhereNotice {competitionId} />
 
     {#if saves.length > 0}
       <ul class="saves" aria-live="polite">

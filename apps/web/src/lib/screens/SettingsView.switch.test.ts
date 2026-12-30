@@ -35,7 +35,8 @@ function installFetch(): void {
       );
     if (url.includes('/liveresultat/')) return json({ liveresultat_id: null, has_password: false });
     if (url.includes('/event-codes')) return json({ codes: [] });
-    if (/\/api\/competitions$/.test(url)) return json({ competitions: [] });
+    if (/\/api\/competitions$/.test(url))
+      return json({ competitions: ['A', 'B'].map((id) => ({ id, name: id })) });
     if (url.includes('/settings/integrations')) return json({ integrations: [] });
     return json({});
   }) as unknown as typeof fetch;
@@ -61,7 +62,7 @@ describe('SettingsView — answers for the competition the operator left', () =>
 
   beforeEach(async () => {
     installFetch();
-    await activeCompetition.set('A');
+    await activeCompetition.view('A');
     component = mount(SettingsView, { target: document.body });
     await settle();
   });
@@ -80,7 +81,7 @@ describe('SettingsView — answers for the competition the operator left', () =>
     await settle();
     expect(held.map((h) => h.url)).toEqual(['/api/competitions/A/liveresultat/credentials']);
 
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     // B's card is usable at once, not held by A's save.
     expect($<HTMLButtonElement>('liveresultat-save')!.disabled).toBe(false);
@@ -110,7 +111,7 @@ describe('SettingsView — answers for the competition the operator left', () =>
     await settle();
     expect(held.map((h) => h.url)).toEqual(['/api/competitions/A/event-codes']);
 
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     expect($<HTMLButtonElement>('helper-codes-generate-registration')!.disabled).toBe(false);
 

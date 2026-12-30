@@ -2,7 +2,9 @@
 //
 // Session-scoped operator endpoints that toggle the bridge's runtime state:
 //
-//   POST   /api/sessions/active-competition  { competition_id }  → 200
+//   POST   /api/sessions/active-competition  { competition_id, only_if_unset? }  → 200
+//          only_if_unset: a claim by an opened page; answers the competition
+//          that has the readers afterwards, which may be another one.
 //   DELETE /api/sessions/active-competition                      → 200
 //   GET    /api/sessions/active-competition                      → 200 { competition_id }
 //   POST   /api/sessions/reconnect-bridge                        → 200 or 503
@@ -59,7 +61,7 @@ export default async function registerSessionsRoutes(app: FastifyInstance): Prom
   });
 
   app.post('/api/sessions/active-competition', async (req, reply) => {
-    const body = req.body as { competition_id?: unknown } | null;
+    const body = req.body as { competition_id?: unknown; only_if_unset?: unknown } | null;
     if (!body || typeof body.competition_id !== 'string' || body.competition_id.length === 0) {
       return reply.code(400).send({
         errors: [{ path: 'competition_id', code: 'invalid', message: 'string required' }],
@@ -78,8 +80,17 @@ export default async function registerSessionsRoutes(app: FastifyInstance): Prom
         errors: [{ path: 'competition_id', code: 'not_found', message: 'unknown competition' }],
       });
     }
-    setActiveCompetitionIdRow(app, id);
-    return reply.code(200).send({ competition_id: id });
+    if (body.only_if_unset === true) {
+      // One statement, so two tabs claiming at once cannot both win.
+      app.loolDb.db
+        .insert(config)
+        .values({ key: ACTIVE_COMP_KEY, value: id })
+        .onConflictDoNothing()
+        .run();
+    } else {
+      setActiveCompetitionIdRow(app, id);
+    }
+    return reply.code(200).send({ competition_id: loadActiveCompetitionId(app) });
   });
 
   app.delete('/api/sessions/active-competition', async (_req, reply) => {

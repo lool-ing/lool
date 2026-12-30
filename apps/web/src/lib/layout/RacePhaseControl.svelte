@@ -127,7 +127,7 @@
     let stopped = false;
     const next = (): void => {
       timer = setTimeout(async () => {
-        await activeCompetition.refreshList();
+        await activeCompetition.pollList();
         if (!stopped) next();
       }, 3000);
     };

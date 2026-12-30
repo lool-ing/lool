@@ -167,6 +167,12 @@ describe('wizard level (ADR-0012)', () => {
     await vi.waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]!.name).toBe('Gissa tiden');
     expect(bodies[0]).not.toHaveProperty('xml_file');
+    // Creating never moves the readers: opening the new competition does, and
+    // only when no other has them (issue #37).
+    await settle();
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).not.toContain(
+      '/api/sessions/active-competition'
+    );
   });
 
   it('Skapa tävling waits while a chosen file is read', async () => {

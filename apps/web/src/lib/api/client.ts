@@ -149,8 +149,10 @@ async function apiFetch<T>(path: string, opts: ApiFetchOptions = {}): Promise<T>
 // Competitions
 // ---------------------------------------------------------------------------
 
-export function listCompetitions(): Promise<{ competitions: CompetitionDTO[] }> {
-  return apiFetch<{ competitions: CompetitionDTO[] }>('/api/competitions');
+export function listCompetitions(
+  signal?: AbortSignal
+): Promise<{ competitions: CompetitionDTO[] }> {
+  return apiFetch<{ competitions: CompetitionDTO[] }>('/api/competitions', signal ? { signal } : {});
 }
 
 /** SOFT TR 4.16.3, TR 4.22.1: when the finish closes (epoch ms); null when
@@ -1806,19 +1808,30 @@ export function postEventorPushStartlist(competitionId: string): Promise<{ url: 
 // Sessions (active competition pointer + bridge reconnect)
 // ---------------------------------------------------------------------------
 
+// The layout polls these, one request of each at a time: one that hangs must end.
+const POLL_TIMEOUT_MS = 5000;
+
 export function getActiveCompetition(): Promise<{ competition_id: string | null }> {
-  return apiFetch('/api/sessions/active-competition');
+  return apiFetch('/api/sessions/active-competition', {
+    signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+  });
 }
 
 export function setActiveCompetition(competitionId: string): Promise<{ competition_id: string }> {
   return apiFetch('/api/sessions/active-competition', {
     method: 'POST',
     body: { competition_id: competitionId },
+    signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
   });
 }
 
-export function clearActiveCompetition(): Promise<void> {
-  return apiFetch('/api/sessions/active-competition', { method: 'DELETE' });
+/** Take the readers only if no competition has them; answers who has them. */
+export function claimActiveCompetition(competitionId: string): Promise<{ competition_id: string }> {
+  return apiFetch('/api/sessions/active-competition', {
+    method: 'POST',
+    body: { competition_id: competitionId, only_if_unset: true },
+    signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+  });
 }
 
 export function reconnectBridge(): Promise<{ status: string }> {
@@ -1826,7 +1839,7 @@ export function reconnectBridge(): Promise<{ status: string }> {
 }
 
 export function getBridgeStatus(): Promise<{ state: 'opening' | 'open' | 'closed' | 'error' }> {
-  return apiFetch('/api/bridge/status');
+  return apiFetch('/api/bridge/status', { signal: AbortSignal.timeout(POLL_TIMEOUT_MS) });
 }
 
 // ---------------------------------------------------------------------------

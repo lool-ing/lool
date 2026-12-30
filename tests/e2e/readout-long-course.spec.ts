@@ -9,6 +9,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { longCourseCodes } from './helpers/long-course.ts';
 import { seedCompetition, simulateRead } from './helpers/seed.ts';
+import { pinActive } from './helpers/settings.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -18,6 +19,8 @@ async function openLongRead(
   controls = 35
 ): Promise<void> {
   const { competitionId } = await seedCompetition(request, { controls });
+  // Or the notice about the readers' competition pushes the card down.
+  await pinActive(page, competitionId);
   await page.goto(`/competition/${competitionId}/readout`);
   await expect(page.getByTestId('readout-view')).toBeVisible();
   await simulateRead(request, competitionId, 7_524_126, longCourseCodes(controls));

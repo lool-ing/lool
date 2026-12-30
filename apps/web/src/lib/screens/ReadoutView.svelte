@@ -70,7 +70,6 @@
     patchCompetition,
     devSimulateRead,
     printReceipt as apiPrintReceipt,
-    setActiveCompetition,
     getBridgeStatus,
     lookupEventorBySiCard,
     returnHiredCard,
@@ -83,6 +82,7 @@
   import HistoryList from '#lib/components/HistoryList.svelte';
   import ReceiptMirror from '#lib/components/ReceiptMirror.svelte';
   import WalkupModal from '#lib/screens/WalkupModal.svelte';
+  import ReaderElsewhereNotice from '#lib/components/ReaderElsewhereNotice.svelte';
   import CardRebindNotices from '#lib/components/CardRebindNotices.svelte';
   import type { CardRebind } from '#lib/api/client.ts';
   import EditCompetitorModal from '#lib/components/EditCompetitorModal.svelte';
@@ -387,7 +387,9 @@
     window.addEventListener('keydown', onKeydown);
   });
 
+  let gone = false;
   onDestroy(() => {
+    gone = true;
     if (subscription) subscription.disconnect();
     if (flashTimer) clearTimeout(flashTimer);
     if (walkupTimer) clearTimeout(walkupTimer);
@@ -413,17 +415,6 @@
       clockOffsetMin = readoutRes.clock_offset_min;
       selectedTemplate = compRes.competition.receipt_template;
       autoPrint = compRes.competition.auto_print;
-      // Claim this competition as the bridge's active feed. Without this
-      // the bridge keeps broadcasting card_reads on whichever channel the
-      // last active comp held (e.g. left over from an e2e run), and this
-      // page sits silent.
-      if (!readoutRes.active) {
-        try {
-          await setActiveCompetition(competitionId);
-        } catch {
-          // Soft fail — operator can still toggle from settings.
-        }
-      }
       // bridgeStatus is primed + kept fresh by the layout-level 2s poll
       // (apps/web/src/routes/+layout.svelte). The WS connection_changed
       // handler below still updates it eagerly for sub-second feedback
@@ -435,7 +426,8 @@
       // the competition row was deleted under us.
       toast(userMessage(err));
     }
-    connectWs();
+    // Left while loading: nothing may subscribe for a view that is gone.
+    if (!gone) connectWs();
   }
 
   function connectWs(): void {
@@ -949,6 +941,7 @@
 <div class="readout-wrap">
 <div class="readout" data-density={tweaks.density} data-testid="readout-view">
   <div class="ro-card">
+    <ReaderElsewhereNotice {competitionId} />
     <LatestReadCard
       read={latestReadProp}
       flashKey={flashKey !== null && flashKey === currentKey ? flashKey : null}

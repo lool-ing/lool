@@ -4,15 +4,16 @@
   Sidebar workspace switcher. Renders the operator's currently-active
   competition (name + date) as a tappable pill; clicking opens a dropdown
   with a search field + the full competition list, recent-first. Selecting
-  an option calls activeCompetition.set(id) and navigates to that
-  competition's readout.
+  an option goes to that competition's readout. It only chooses what is on
+  screen: the readers move with "Byt hit" in the readout's notice.
 
   Pattern: Slack/Linear/Notion-style workspace switcher. The pill IS the
   context indicator AND the switcher in one widget. Per UX skill rules:
 
     - `nav-state-active` — always visible scope indicator (critical for
       rotating-operator desks where the next person needs to see which
-      competition the bridge is bound to BEFORE reading a card)
+      competition the bridge is bound to BEFORE reading a card; the pill
+      says so when that is not the one on screen)
     - `back-stack-integrity` — switching context never "jumps to home"
       silently; the operator chose this destination explicitly
     - `empty-nav-state` — when no competition is set yet, the pill says
@@ -29,17 +30,23 @@
   import { activeCompetition } from '../stores/activeCompetition.svelte.ts';
   import Icon from '../ui/Icon.svelte';
   import { t } from '../i18n/index.ts';
-  import { userMessage } from '../api/userMessage.ts';
 
   let open = $state(false);
   let query = $state('');
-  let switchError: string | null = $state(null);
   let triggerRef: HTMLButtonElement | null = $state(null);
   let panelRef: HTMLDivElement | null = $state(null);
   let searchRef: HTMLInputElement | null = $state(null);
 
   const active = $derived(activeCompetition.value);
   const list = $derived(activeCompetition.list);
+  const readerId = $derived(activeCompetition.readerId);
+  // The pill names the competition on screen; say so when the readers have another.
+  const elsewhere = $derived(
+    active !== null && readerId !== undefined && readerId !== active.id
+  );
+  const lost = $derived(active !== null && !elsewhere && activeCompetition.readerLost);
+  // "Aktiv" is said only when the readers are known to be here.
+  const viewing = $derived(active !== null && (lost || readerId !== active.id));
 
   // Recent-first ordering. Created_at_ms is monotonic per row so this
   // gives a stable, no-locale-dependent sort. Filter by case-insensitive
@@ -66,22 +73,15 @@
     if (!open) return;
     open = false;
     query = '';
-    switchError = null;
     // Return focus to the trigger so subsequent Tab continues from a
     // predictable spot.
     triggerRef?.focus();
   }
 
-  async function selectComp(id: string): Promise<void> {
-    switchError = null;
-    try {
-      await activeCompetition.set(id);
-      open = false;
-      query = '';
-      void goto(resolve('/competition/[id]/readout', { id: id }));
-    } catch (e) {
-      switchError = userMessage(e);
-    }
+  function selectComp(id: string): void {
+    open = false;
+    query = '';
+    void goto(resolve('/competition/[id]/readout', { id }));
   }
 
   function onKey(e: KeyboardEvent): void {
@@ -113,17 +113,25 @@
     onclick={toggle}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label={active === null ? t('active.choose') : t('active.switch')}
     data-testid="active-comp-pill"
   >
     <div class="pill-inner">
-      <span class="label">{t('active.label')}</span>
+      <span class="label">{t(viewing ? 'active.viewing' : 'active.label')}</span>
       {#if active === null}
         <span class="name muted">{t('active.empty')}</span>
         <span class="date muted">—</span>
       {:else}
         <span class="name" title={active.name}>{active.name}</span>
         <span class="date">{active.date}</span>
+        {#if elsewhere || lost}
+          <span class="readers" data-testid="active-comp-readers">
+            {lost
+              ? t('active.readers.unknown')
+              : readerId === null
+                ? t('active.readers.none')
+                : t('active.readers', { name: activeCompetition.reader?.name ?? '…' })}
+          </span>
+        {/if}
       {/if}
     </div>
     <Icon name="chevron-down" size={16} />
@@ -161,7 +169,7 @@
                 type="button"
                 class="row"
                 class:current={comp.id === active?.id}
-                onclick={() => void selectComp(comp.id)}
+                onclick={() => selectComp(comp.id)}
                 role="option"
                 aria-selected={comp.id === active?.id}
               >
@@ -176,9 +184,6 @@
         </ul>
       {/if}
 
-      {#if switchError}
-        <div class="switch-error" role="alert">{switchError}</div>
-      {/if}
     </div>
   {/if}
 </div>
@@ -249,6 +254,12 @@
     color: var(--fg-faint);
     font-family: var(--font-mono);
     font-feature-settings: 'tnum' 1;
+  }
+  .readers {
+    grid-column: 1 / -1;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .date.muted {
     color: var(--fg-faint);
@@ -339,12 +350,5 @@
     text-align: center;
     font-size: var(--fs-label);
     color: var(--fg-faint);
-  }
-  .switch-error {
-    padding: 8px 10px;
-    border-top: 1px solid var(--border);
-    color: var(--dnf);
-    font-size: var(--fs-label);
-    word-break: break-word;
   }
 </style>

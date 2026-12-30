@@ -46,7 +46,7 @@ describe('RacePhaseControl in a guess competition', () => {
         headers: { 'content-type': 'application/json' },
       });
     }) as unknown as typeof fetch;
-    await activeCompetition.init();
+    await activeCompetition.refreshReader();
     activeCompetition.update(c);
     component = mount(RacePhaseControl, { target: document.body });
     await tick();
