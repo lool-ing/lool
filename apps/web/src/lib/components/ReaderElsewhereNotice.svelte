@@ -60,7 +60,7 @@
           aria-disabled={busy}
           data-testid="readers-switch"
         >
-          {t('readers.switch')}
+          {t(busy ? 'readers.switching' : 'readers.switch')}
         </Button>
       {/if}
       {#if error}<p class="error">{error}</p>{/if}

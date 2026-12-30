@@ -195,6 +195,17 @@ describe('the competition on screen', () => {
     expect(store.value?.id).toBe('b');
   });
 
+  it('one already deleted that the old list still has leaves none chosen, not another one', async () => {
+    const store = await load();
+    await store.view('a');
+    listed = ['a', 'c'];
+    await store.view('b');
+    await store.view(NO_COMPETITION);
+    await store.refreshList();
+    await store.refreshReader();
+    expect(store.id).toBeNull();
+  });
+
   it('one deleted in another tab leaves none chosen, not another one', async () => {
     const store = await load();
     await store.view('a');

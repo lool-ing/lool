@@ -159,6 +159,22 @@ describe('SettingsView — ROC section', () => {
     expect(document.body.textContent).toContain('Etapp NEW');
   });
 
+  it('one deleted in another tab while its settings load: a late answer brings no form back', async () => {
+    await activeCompetition.view(null);
+    component = mount(SettingsView, { target: document.body });
+    await settle();
+    expect(saveButton().disabled).toBe(true);
+    listed = ['B'];
+    await activeCompetition.refreshList();
+    await settle();
+    radioGets['A']!.resolve(status('A', '111', true));
+    await settle();
+    expect(saveButton()).toBeNull();
+    expect(document.querySelector('[data-testid="settings-no-competition"]')).not.toBeNull();
+    // Not B's either.
+    expect(Object.keys(radioGets)).toEqual(['A']);
+  });
+
   it('a save left running in the old competition neither locks nor unlocks the new one', async () => {
     component = mount(SettingsView, { target: document.body });
     await settle();

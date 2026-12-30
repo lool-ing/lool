@@ -97,6 +97,9 @@ describe('ReaderElsewhereNotice', () => {
     const button = document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!;
     button.focus();
     button.click();
+    await Promise.resolve();
+    expect(button.textContent).toContain('Byter…');
+    expect(document.activeElement).toBe(button);
     await new Promise((r) => setTimeout(r));
     expect(document.querySelector('[data-testid="readers-elsewhere"]')).toBeNull();
     expect(status?.textContent).toContain('Avläsningar går nu hit.');

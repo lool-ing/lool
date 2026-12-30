@@ -157,6 +157,7 @@
   "readers.elsewhere": "Avläsningar går till {{name}}, inte hit.",
   "readers.none": "Avläsningar går inte till någon tävling.",
   "readers.switch": "Byt hit",
+  "readers.switching": "Byter…",
   "readers.here": "Avläsningar går nu hit.",
   "readers.onOperator": "Byt på operatörsdatorn.",
   "active.viewing": "Visas",

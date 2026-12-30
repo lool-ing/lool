@@ -157,6 +157,7 @@
   "readers.elsewhere": "Card reads go to {{name}}, not here.",
   "readers.none": "Card reads go to no competition.",
   "readers.switch": "Switch to here",
+  "readers.switching": "Switching…",
   "readers.here": "Card reads now go here.",
   "readers.onOperator": "Switch on the operator computer.",
   "active.viewing": "Shown",
