@@ -1808,12 +1808,12 @@ export function postEventorPushStartlist(competitionId: string): Promise<{ url: 
 // Sessions (active competition pointer + bridge reconnect)
 // ---------------------------------------------------------------------------
 
-// Asked one at a time (stores/activeCompetition): one that hangs must end.
-const READERS_TIMEOUT_MS = 5000;
+// The layout polls these, one request of each at a time: one that hangs must end.
+const POLL_TIMEOUT_MS = 5000;
 
 export function getActiveCompetition(): Promise<{ competition_id: string | null }> {
   return apiFetch('/api/sessions/active-competition', {
-    signal: AbortSignal.timeout(READERS_TIMEOUT_MS),
+    signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
   });
 }
 
@@ -1821,7 +1821,7 @@ export function setActiveCompetition(competitionId: string): Promise<{ competiti
   return apiFetch('/api/sessions/active-competition', {
     method: 'POST',
     body: { competition_id: competitionId },
-    signal: AbortSignal.timeout(READERS_TIMEOUT_MS),
+    signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
   });
 }
 
@@ -1830,7 +1830,7 @@ export function claimActiveCompetition(competitionId: string): Promise<{ competi
   return apiFetch('/api/sessions/active-competition', {
     method: 'POST',
     body: { competition_id: competitionId, only_if_unset: true },
-    signal: AbortSignal.timeout(READERS_TIMEOUT_MS),
+    signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
   });
 }
 
@@ -1839,7 +1839,7 @@ export function reconnectBridge(): Promise<{ status: string }> {
 }
 
 export function getBridgeStatus(): Promise<{ state: 'opening' | 'open' | 'closed' | 'error' }> {
-  return apiFetch('/api/bridge/status');
+  return apiFetch('/api/bridge/status', { signal: AbortSignal.timeout(POLL_TIMEOUT_MS) });
 }
 
 // ---------------------------------------------------------------------------

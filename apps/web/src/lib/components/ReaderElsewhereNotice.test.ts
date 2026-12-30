@@ -19,7 +19,9 @@ type Answer = Response | Promise<Response>;
 async function show(
   active: () => Answer,
   claim: () => Answer,
-  settled = true
+  settled = true,
+  /** Nothing is known of the readers when the page opens. */
+  cold = false
 ): Promise<string> {
   vi.resetModules();
   global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -36,7 +38,7 @@ async function show(
   const { flushSync, mount, tick, unmount } = await import('svelte');
   const { activeCompetition } = await import('../stores/activeCompetition.svelte.ts');
   const { default: Notice } = await import('./ReaderElsewhereNotice.svelte');
-  await activeCompetition.refreshReader();
+  if (!cold) await activeCompetition.refreshReader();
   const viewed = activeCompetition.view('b');
   if (settled) await viewed;
   else await new Promise((r) => setTimeout(r));
@@ -60,7 +62,9 @@ describe('ReaderElsewhereNotice', () => {
   it('says nothing before who has the readers is known', async () => {
     const text = await show(
       () => json({ error: 'boom' }, 500),
-      () => json({ error: 'boom' }, 500)
+      () => json({ error: 'boom' }, 500),
+      true,
+      true
     );
     expect(text.trim()).toBe('');
   });
@@ -74,6 +78,93 @@ describe('ReaderElsewhereNotice', () => {
     expect(text).toContain('Etapp ett');
     // Not known yet whether this computer may switch: neither is said.
     expect(text).not.toContain('operatörsdatorn');
+  });
+
+  it('names it also when the claim is slow in a tab just opened', async () => {
+    const text = await show(
+      () => json({ competition_id: 'a' }),
+      () => new Promise<Response>(() => {}),
+      false,
+      true
+    );
+    expect(text).toContain('Etapp ett');
+  });
+
+  it('takes back "nu hit" when who has the readers cannot be read twice in a row', async () => {
+    let reader = 'a';
+    let down = false;
+    let posts = 0;
+    await show(
+      () => (down ? json({ error: 'down' }, 503) : json({ competition_id: reader })),
+      () => json({ competition_id: posts++ === 0 ? reader : (reader = 'b') })
+    );
+    const { activeCompetition } = await import('../stores/activeCompetition.svelte.ts');
+    const poll = async () => {
+      await activeCompetition.refreshReader();
+      await new Promise((r) => setTimeout(r));
+    };
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    // Moved back elsewhere, which this tab cannot read.
+    reader = 'a';
+    down = true;
+    await poll();
+    // One failure alone changes nothing on screen.
+    expect(document.body.textContent).toContain('Avläsningar går nu hit.');
+    await poll();
+    expect(document.body.textContent).not.toContain('Avläsningar går nu hit.');
+    expect(document.body.textContent).toContain('Det går inte att se vart avläsningarna går');
+    down = false;
+    await poll();
+    expect(document.body.textContent).toContain('Avläsningar går till Etapp ett, inte hit.');
+    expect(document.body.textContent).not.toContain('Det går inte att se');
+    // A known mismatch stays when the answers stop.
+    down = true;
+    await poll();
+    await poll();
+    expect(document.body.textContent).toContain('Avläsningar går till Etapp ett, inte hit.');
+  });
+
+  it('leaving the page during Byt hit throws nothing', async () => {
+    const thrown = vi.fn();
+    process.on('unhandledRejection', thrown);
+    let posts = 0;
+    let answer!: () => void;
+    await show(
+      () => json({ competition_id: 'a' }),
+      () =>
+        posts++ === 0
+          ? json({ competition_id: 'a' })
+          : new Promise<Response>((r) => (answer = () => r(json({ competition_id: 'b' }))))
+    );
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    remove!();
+    remove = null;
+    answer();
+    await new Promise((r) => setTimeout(r, 20));
+    process.off('unhandledRejection', thrown);
+    expect(thrown).not.toHaveBeenCalled();
+  });
+
+  it('an error from an earlier Byt hit does not come back with a later notice', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let reader = 'a';
+    let posts = 0;
+    await show(
+      () => json({ competition_id: reader }),
+      () => (posts++ === 0 ? json({ competition_id: 'a' }) : json({ error: 'boom' }, 500))
+    );
+    const { activeCompetition } = await import('../stores/activeCompetition.svelte.ts');
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(document.body.textContent).toContain('Något gick fel');
+    for (reader of ['b', 'a']) {
+      await activeCompetition.refreshReader();
+      await new Promise((r) => setTimeout(r));
+    }
+    expect(document.body.textContent).toContain('Etapp ett');
+    expect(document.body.textContent).not.toContain('Något gick fel');
   });
 
   it('does not say "no competition" while the claim for this one is on its way', async () => {

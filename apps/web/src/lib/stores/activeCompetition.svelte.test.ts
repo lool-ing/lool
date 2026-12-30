@@ -195,6 +195,65 @@ describe('the competition on screen', () => {
     expect(store.value?.id).toBe('b');
   });
 
+  it('a list slower than five seconds still loads, and is asked for once meanwhile', async () => {
+    const limits: Array<{ ms: number; end: AbortController }> = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const end = new AbortController();
+      limits.push({ ms, end });
+      return end.signal;
+    });
+    const answering = global.fetch;
+    const lists: Array<() => void> = [];
+    global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== '/api/competitions') return answering(url, init);
+      const answer = await answering(url, init);
+      return new Promise<Response>((resolve, reject) => {
+        lists.push(() => resolve(answer));
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error));
+      });
+    }) as unknown as typeof fetch;
+    const store = await load();
+    void store.view('b');
+    await settle();
+    reader = 'c';
+    void store.refreshReader();
+    await settle();
+    // The readers are followed while the list is on its way.
+    expect(store.readerId).toBe('c');
+    for (const { ms, end } of limits) if (ms <= 10_000) end.abort();
+    await settle();
+    for (const answer of lists) answer();
+    await settle();
+    expect(store.value?.id).toBe('b');
+    expect(lists).toHaveLength(1);
+    // It does have a limit.
+    expect(limits.map((l) => l.ms)).toContain(20_000);
+  });
+
+  it('one opened while the poll waits for a list is not taken for gone', async () => {
+    const answering = global.fetch;
+    let answer!: () => void;
+    const old = json({ competitions: listed.map((id) => ({ id, name: id })) });
+    global.fetch = vi.fn((url: string, init?: RequestInit) =>
+      url === '/api/competitions'
+        ? new Promise<Response>((r) => (answer = () => r(old)))
+        : answering(url, init)
+    ) as unknown as typeof fetch;
+    const store = await load();
+    void store.view(NO_COMPETITION);
+    await settle();
+    void store.view('new');
+    await settle();
+    void store.view(NO_COMPETITION);
+    answer();
+    await settle();
+    expect(store.id).toBe('new');
+    global.fetch = answering;
+    listed = ['a', 'b', 'c', 'new'];
+    await store.refreshReader();
+    expect(store.value?.id).toBe('new');
+  });
+
   it('one already deleted that the old list still has leaves none chosen, not another one', async () => {
     const store = await load();
     await store.view('a');

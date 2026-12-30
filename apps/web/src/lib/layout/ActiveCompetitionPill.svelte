@@ -44,6 +44,9 @@
   const elsewhere = $derived(
     active !== null && readerId !== undefined && readerId !== active.id
   );
+  const lost = $derived(active !== null && !elsewhere && activeCompetition.readerLost);
+  // "Aktiv" is said only when the readers are known to be here.
+  const viewing = $derived(active !== null && (lost || readerId !== active.id));
 
   // Recent-first ordering. Created_at_ms is monotonic per row so this
   // gives a stable, no-locale-dependent sort. Filter by case-insensitive
@@ -113,18 +116,20 @@
     data-testid="active-comp-pill"
   >
     <div class="pill-inner">
-      <span class="label">{t(elsewhere ? 'active.viewing' : 'active.label')}</span>
+      <span class="label">{t(viewing ? 'active.viewing' : 'active.label')}</span>
       {#if active === null}
         <span class="name muted">{t('active.empty')}</span>
         <span class="date muted">—</span>
       {:else}
         <span class="name" title={active.name}>{active.name}</span>
         <span class="date">{active.date}</span>
-        {#if elsewhere}
+        {#if elsewhere || lost}
           <span class="readers" data-testid="active-comp-readers">
-            {readerId === null
-              ? t('active.readers.none')
-              : t('active.readers', { name: activeCompetition.reader?.name ?? '…' })}
+            {lost
+              ? t('active.readers.unknown')
+              : readerId === null
+                ? t('active.readers.none')
+                : t('active.readers', { name: activeCompetition.reader?.name ?? '…' })}
           </span>
         {/if}
       {/if}

@@ -81,4 +81,39 @@ describe('ActiveCompetitionPill', () => {
     await settle();
     expect(pill.textContent).not.toContain('ingen tävling');
   });
+
+  it('says Aktiv only when the readers are known to be here', async () => {
+    vi.resetModules();
+    let down = true;
+    global.fetch = vi.fn(async (input: string | URL | Request) =>
+      String(input).includes('active-competition')
+        ? down
+          ? new Response('{"error":"down"}', { status: 503 })
+          : new Response('{"competition_id":"c1"}')
+        : new Response(
+            '{"competitions":[{"id":"c1","name":"Etapp c1","date":"2026-10-10","created_at_ms":1}]}'
+          )
+    ) as unknown as typeof fetch;
+    // A page load of its own: nothing is known of the readers yet.
+    const svelte = await import('svelte');
+    const store = (await import('../stores/activeCompetition.svelte.ts')).activeCompetition;
+    const { default: Pill } = await import('./ActiveCompetitionPill.svelte');
+    const fresh = svelte.mount(Pill, { target: document.body, props: {} });
+    const pill = document.querySelector<HTMLElement>('[data-testid="active-comp-pill"]')!;
+    const texts: string[] = [];
+    for (down of [true, true, false, true, true]) {
+      if (texts.length === 0) await store.view('c1');
+      else await store.refreshReader();
+      svelte.flushSync();
+      texts.push(pill.textContent!.replace(/\s+/g, ' ').trim());
+    }
+    void svelte.unmount(fresh);
+    expect(texts).toEqual([
+      'Visas Etapp c1 2026-10-10',
+      'Visas Etapp c1 2026-10-10 Läsarna: okänt',
+      'Aktiv Etapp c1 2026-10-10',
+      'Aktiv Etapp c1 2026-10-10',
+      'Visas Etapp c1 2026-10-10 Läsarna: okänt',
+    ]);
+  });
 });

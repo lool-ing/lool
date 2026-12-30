@@ -43,8 +43,12 @@ let _kept = $state<string | null | undefined>(undefined);
 let _list = $state<CompetitionDTO[] | null>(null);
 // A list read older than a later read or write is dropped.
 let _version = 0;
+/** The poll's list request on its way: a slow one is waited for, not repeated. */
+let _listing: Promise<void> | null = null;
 /** undefined until the edge has said; null is "no competition". */
 let _readerId = $state<string | null | undefined>(undefined);
+/** Failed reads of it in a row. */
+let _failures = $state(0);
 /** May this computer move the readers (ADR-0007)? undefined until a claim has said. */
 let _maySwitch = $state<boolean | undefined>(undefined);
 /** The last request about the readers, and the sync that waits for its turn. */
@@ -97,6 +101,7 @@ async function readReaders(): Promise<void> {
   _waiting = null;
   try {
     let { competition_id: reader } = await getActiveCompetition();
+    _failures = 0;
     if (reader !== null) _readerId = reader;
     const id = _address;
     // Not for one the list has said does not exist.
@@ -107,6 +112,7 @@ async function readReaders(): Promise<void> {
     keep();
   } catch {
     // The last answer stays; the next poll asks again.
+    _failures++;
   }
 }
 
@@ -123,6 +129,11 @@ export const activeCompetition = {
   get reader(): CompetitionDTO | null {
     return row(_readerId);
   },
+  /** Two reads in a row have failed (one alone is no news): `readerId` may be
+   * old, so do not say that the readers are here. */
+  get readerLost(): boolean {
+    return _failures > 1;
+  },
   get canSwitch(): boolean | undefined {
     return _maySwitch;
   },
@@ -138,7 +149,7 @@ export const activeCompetition = {
     const mine = ++_version;
     const asked = _pending;
     try {
-      const { competitions } = await listCompetitions(AbortSignal.timeout(5000));
+      const { competitions } = await listCompetitions(AbortSignal.timeout(20_000));
       if (mine !== _version) return;
       // Unchanged is left alone: nothing on screen re-runs for it.
       if (JSON.stringify(competitions) !== JSON.stringify(_list)) _list = competitions;
@@ -171,6 +182,7 @@ export const activeCompetition = {
   set(competitionId: string): Promise<void> {
     return queued(async () => {
       _readerId = await answerOf(setActiveCompetition(competitionId));
+      _failures = 0;
     });
   },
   /** The address changed; null is a page without a competition. */
@@ -187,7 +199,8 @@ export const activeCompetition = {
   /** Ask again who has the readers, and for the list when it lacks one that
    * is needed. The layout polls this. */
   async refreshReader(): Promise<void> {
-    const lacking = _list === null || _pending !== null || (_readerId && !row(_readerId));
-    await Promise.all([lacking && this.refreshList(), (_waiting ??= queued(readReaders))]);
+    if (_list === null || _pending !== null || (_readerId && !row(_readerId)))
+      _listing ??= this.refreshList().finally(() => (_listing = null));
+    await Promise.all([_listing, (_waiting ??= queued(readReaders))]);
   },
 };

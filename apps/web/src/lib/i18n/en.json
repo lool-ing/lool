@@ -156,6 +156,7 @@
   "active.no.matches": "No matches",
   "readers.elsewhere": "Card reads go to {{name}}, not here.",
   "readers.none": "Card reads go to no competition.",
+  "readers.unknown": "Where card reads go cannot be read right now. LooL is trying again.",
   "readers.switch": "Switch to here",
   "readers.switching": "Switching…",
   "readers.here": "Card reads now go here.",
@@ -163,6 +164,7 @@
   "active.viewing": "Shown",
   "active.readers": "Readers: {{name}}",
   "active.readers.none": "Readers: no competition",
+  "active.readers.unknown": "Readers: unknown",
 
   "race.phase.preRace": "Pre-race",
   "race.phase.running": "Race started at {{time}}",

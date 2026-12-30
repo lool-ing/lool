@@ -16,11 +16,18 @@
 
   const readerId = $derived(activeCompetition.readerId);
   const elsewhere = $derived(readerId !== undefined && readerId !== competitionId);
-  let box: HTMLElement;
+  /** Not known where they are: only a known mismatch is still said. */
+  const lost = $derived(activeCompetition.readerLost && !elsewhere);
+  let box: HTMLElement | null = null;
   let busy = $state(false);
   let moved = $state(false);
-  const here = $derived(moved && !elsewhere);
+  const here = $derived(moved && !elsewhere && !lost);
   let error: string | null = $state(null);
+
+  // An old error is not about a later notice.
+  $effect(() => {
+    if (!elsewhere) error = null;
+  });
 
   async function switchHere(): Promise<void> {
     if (busy) return;
@@ -35,12 +42,12 @@
       busy = false;
     }
     await tick();
-    // The button that had the focus is gone.
-    if (document.activeElement === document.body) box.focus();
+    // The button that had the focus is gone. So is the box, when the page was left.
+    if (document.activeElement === document.body) box?.focus();
   }
 </script>
 
-<div class="box" class:quiet={!elsewhere && !here} tabindex="-1" bind:this={box}>
+<div class="box" class:quiet={!elsewhere && !lost && !here} tabindex="-1" bind:this={box}>
   <!-- Always there: a status is announced when its text changes. -->
   <p class:here role="status" data-testid="readers-here">
     {#if here}{t('readers.here')}{/if}
@@ -64,6 +71,10 @@
         </Button>
       {/if}
       {#if error}<p class="error">{error}</p>{/if}
+    </div>
+  {:else if lost}
+    <div class="notice" role="alert" data-testid="readers-unknown">
+      <p>{t('readers.unknown')}</p>
     </div>
   {/if}
 </div>

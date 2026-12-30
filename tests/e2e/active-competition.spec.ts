@@ -196,6 +196,20 @@ test('at 375 px the notice fits and its button is a full target', async ({
   await page.screenshot({ path: testInfo.outputPath('notice-1280.png') });
 });
 
+test('a bridge status that never answers does not stop the check of who has the readers', async ({
+  page,
+  request,
+}) => {
+  const { a, b, names } = await twoStages(request);
+  await page.route('**/api/bridge/status', () => {
+    /* never answered */
+  });
+  await page.goto(`/competition/${a}/readout`);
+  await expect(page.getByTestId('active-comp-pill')).toContainText('Aktiv');
+  await request.post(ACTIVE, { data: { competition_id: b } });
+  await expect(page.getByTestId('readers-elsewhere')).toContainText(names.b, { timeout: 15_000 });
+});
+
 /** Choose a competition in the sidebar pill: it goes to its readout. */
 async function choose(page: Page, name: string): Promise<void> {
   await page.getByTestId('active-comp-pill').click();

@@ -156,6 +156,7 @@
   "active.no.matches": "Inga träffar",
   "readers.elsewhere": "Avläsningar går till {{name}}, inte hit.",
   "readers.none": "Avläsningar går inte till någon tävling.",
+  "readers.unknown": "Det går inte att se vart avläsningarna går just nu. LooL försöker igen.",
   "readers.switch": "Byt hit",
   "readers.switching": "Byter…",
   "readers.here": "Avläsningar går nu hit.",
@@ -163,6 +164,7 @@
   "active.viewing": "Visas",
   "active.readers": "Läsarna: {{name}}",
   "active.readers.none": "Läsarna: ingen tävling",
+  "active.readers.unknown": "Läsarna: okänt",
 
   "race.phase.preRace": "Före tävling",
   "race.phase.running": "Tävling pågår sedan {{time}}",

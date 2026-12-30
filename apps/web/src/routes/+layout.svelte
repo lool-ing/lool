@@ -135,6 +135,10 @@
     let timer: ReturnType<typeof setTimeout> | null = null;
     async function tick(): Promise<void> {
       if (cancelled) return;
+      // The readers may have been moved to another competition. Not awaited:
+      // the store asks for one thing at a time, and a slow list holds up nothing.
+      // Untracked: its answers must not start this effect over.
+      untrack(() => void activeCompetition.refreshReader());
       try {
         const bs = await getBridgeStatus();
         bridgeStatus.set(bs.state);
@@ -143,8 +147,6 @@
         // right visual state and the Reconnect button is offered.
         bridgeStatus.set('closed');
       }
-      // The readers may have been moved to another competition.
-      await activeCompetition.refreshReader();
       if (cancelled) return;
       timer = setTimeout(tick, 2000);
     }
