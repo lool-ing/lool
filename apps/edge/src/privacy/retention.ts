@@ -1,6 +1,7 @@
 // Authored for lool. Not ported from upstream.
 //
-// scheduleDailyRetention — cron-in-process daily PII scrub. Runs at the
+// scheduleDailyRetention — cron-in-process daily PII scrub. Runs at start
+// (a machine that is never up at midnight must still scrub) and at the
 // next local midnight + every 24h thereafter; updates competitor rows
 // belonging to competitions whose `date` is older than `retentionDays`
 // (default 30) so name='Anonymiserad', club=null, scrubbed_at_ms=now().
@@ -51,6 +52,7 @@ import { sql, and, isNull } from 'drizzle-orm';
 
 import { competitors, hiredCards } from '../db/schema.ts';
 import type { DbHandle } from '../db/index.ts';
+import { nextMidnightMs, formatLocalDate } from '../localDate.ts';
 
 export interface RetentionOpts {
   /** Days post-event-date after which PII is scrubbed. Default 30. */
@@ -76,26 +78,6 @@ export interface RetentionHandle {
   stop: () => void;
 }
 
-/** Match the backup scheduler's next-midnight calc — both run on the same
- * anchor so a single laptop never sees the two schedulers race for the
- * SQLite write lock at exactly midnight (they queue, but coincident
- * scheduling is still cleaner). */
-function nextMidnightMs(nowMs: number): number {
-  const d = new Date(nowMs);
-  d.setHours(24, 0, 0, 0);
-  return d.getTime();
-}
-
-/** Format `d` as `YYYY-MM-DD` in the LOCAL TZ. `toISOString()` would shift to
- * UTC — at Stockholm local midnight (CEST) UTC is still the previous day,
- * which would produce a cutoff_date off by one. */
-export function formatLocalDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 /** One-hour retry interval after a transient failure. */
 const RETRY_MS = 60 * 60 * 1000;
 
@@ -109,8 +91,10 @@ export function scheduleDailyRetention(
   let stopped = false;
 
   async function runOnce(): Promise<RetentionResult> {
-    const cutoffMs = now() - retentionDays * 86400000;
-    const cutoffDate = formatLocalDate(new Date(cutoffMs));
+    // Calendar days, not 24 h blocks: a DST change must not shift the cutoff.
+    const cutoff = new Date(now());
+    cutoff.setDate(cutoff.getDate() - retentionDays);
+    const cutoffDate = formatLocalDate(cutoff);
     // UPDATE competitors SET name='Anonymiserad', club=NULL, scrubbed_at_ms=now()
     //   WHERE scrubbed_at_ms IS NULL
     //     AND competition_id IN (SELECT id FROM competitions WHERE date < ?)
@@ -160,43 +144,25 @@ export function scheduleDailyRetention(
     };
   }
 
-  /** Retry the failed job after 1h. The previous version called
-   * `schedule()` here, which re-computed the delay to the NEXT midnight and
-   * effectively skipped the day. We must call `runOnce()` itself. */
-  function retry(): void {
+  /** Run the scrub, then chain to the next midnight; on failure retry in 1h
+   * (SQLite lock contention, disk full) instead of waiting another 24h. */
+  async function attempt(): Promise<void> {
     if (stopped) return;
-    timer = setTimeout(() => {
-      void (async () => {
-        try {
-          await runOnce();
-        } catch (e) {
-          process.stderr.write(`[retention] retry failed: ${(e as Error).message}\n`);
-          retry();
-          return;
-        }
-        schedule();
-      })();
-    }, RETRY_MS);
+    // Anchor on the day the run began: one that crosses midnight must not skip a day.
+    const startedAt = now();
+    try {
+      await runOnce();
+    } catch (e) {
+      process.stderr.write(`[retention] failed: ${(e as Error).message}\n`);
+      if (!stopped) timer = setTimeout(() => void attempt(), RETRY_MS);
+      return;
+    }
+    if (stopped) return;
+    timer = setTimeout(() => void attempt(), nextMidnightMs(startedAt) - now());
   }
 
-  function schedule(): void {
-    if (stopped) return;
-    const delay = nextMidnightMs(now()) - now();
-    timer = setTimeout(() => {
-      void (async () => {
-        try {
-          await runOnce();
-        } catch (e) {
-          process.stderr.write(`[retention] failed: ${(e as Error).message}\n`);
-          retry();
-          return;
-        }
-        schedule();
-      })();
-    }, delay);
-  }
-
-  schedule();
+  // Start-up run, one tick later so the caller can still use runNow first.
+  timer = setTimeout(() => void attempt(), 0);
 
   return {
     runNow: runOnce,

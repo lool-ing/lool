@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 
 import { openDatabase, type DbHandle } from '../db/index.ts';
-import { scheduleDailyBackup, nextMidnightMs, formatLocalDate } from './daily.ts';
+import { scheduleDailyBackup } from './daily.ts';
+import { nextMidnightMs, formatLocalDate } from '../localDate.ts';
 
 interface Ctx {
   handle: DbHandle;
@@ -244,7 +245,7 @@ describe('scheduleDailyBackup', () => {
     }
   });
 
-  test('test 6: transient failure at midnight retries runOnce after 1h, not the next midnight', async () => {
+  test('test 6: transient failure at start retries runOnce after 1h, not the next midnight', async () => {
     // Pin "now" to 2026-05-15 23:30 local so the first midnight tick is 30 min away.
     const startNow = new Date(2026, 4, 15, 23, 30, 0, 0).getTime();
     let currentNow = startNow;
@@ -273,13 +274,10 @@ describe('scheduleDailyBackup', () => {
       testClock: fixedClock,
     });
     try {
-      // Advance to local midnight (30 min). The scheduled callback fires
-      // runOnce → backup throws → retry() arms a 1h setTimeout.
-      currentNow += 30 * 60 * 1000;
-      mock.timers.tick(30 * 60 * 1000);
+      // The start-up run fires at once → backup throws → a 1h retry is armed.
       // Drain microtasks so the rejected promise's catch runs.
       await new Promise<void>((r) => setImmediate(r));
-      assert.equal(backupCalls, 1, 'first attempt fired at midnight');
+      assert.equal(backupCalls, 1, 'first attempt fired at start');
 
       // Advance by 1h — the retry timer fires runOnce again. The core
       // assertion is that runOnce was invoked a SECOND time after
@@ -301,6 +299,61 @@ describe('scheduleDailyBackup', () => {
       backup.stop();
       mock.timers.reset();
       ctx.handle.sqlite.backup = originalBackup;
+    }
+  });
+
+  test('a start with no backup of the day makes one without waiting for midnight', async () => {
+    ctx.handle.sqlite
+      .prepare(
+        `INSERT INTO competitions (id, name, date, created_at_ms) VALUES ('c', 'C', '2026-05-01', 0)`
+      )
+      .run();
+    const clock = { now: (): number => new Date(2026, 4, 15, 14, 30).getTime() };
+    const backup = scheduleDailyBackup(ctx.handle, { backupDir: ctx.backupDir, testClock: clock });
+    try {
+      const dest = path.join(ctx.backupDir, 'lool.db.bak-2026-05-15');
+      // The file exists before the copy is done, so wait until it holds the row.
+      let found: unknown;
+      const deadline = Date.now() + 2000;
+      while (!found && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+        if (!existsSync(dest)) continue;
+        const snap = new Database(dest, { readonly: true });
+        try {
+          found = snap.prepare(`SELECT id FROM competitions WHERE id = 'c'`).get();
+        } catch {
+          /* snapshot still being written */
+        } finally {
+          snap.close();
+        }
+      }
+      assert.ok(found, 'snapshot written at start holds the seeded competition');
+    } finally {
+      backup.stop();
+    }
+  });
+
+  test('stop() during a failing start-up run leaves no retry armed', async () => {
+    let calls = 0;
+    let rejectBackup!: (e: Error) => void;
+    ctx.handle.sqlite.backup = (() => {
+      calls += 1;
+      return new Promise((_, reject) => (rejectBackup = reject));
+    }) as typeof ctx.handle.sqlite.backup;
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const backup = scheduleDailyBackup(ctx.handle, { backupDir: ctx.backupDir });
+    try {
+      mock.timers.tick(0);
+      for (let i = 0; i < 5; i++) await new Promise<void>((r) => setImmediate(r));
+      assert.equal(calls, 1, 'start-up run began');
+      backup.stop();
+      const armed = mock.method(globalThis, 'setTimeout');
+      rejectBackup(new Error('simulated failure after stop'));
+      for (let i = 0; i < 5; i++) await new Promise<void>((r) => setImmediate(r));
+      assert.equal(armed.mock.callCount(), 0, 'no timer armed after stop()');
+    } finally {
+      backup.stop();
+      mock.timers.reset();
     }
   });
 

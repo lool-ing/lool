@@ -10,6 +10,9 @@
 // uncommitted pages that the main file has not yet checkpointed). This is why `backup()` is the safe
 // recipe SQLite ships for live-database snapshotting.
 //
+// Also runs once at start, so a machine that is never up at midnight still
+// backs up (and the date-stamped file is overwritten, not duplicated).
+//
 // Pattern: setTimeout chain anchored on next midnight. Pure JS, no
 // node-cron dep (we DO hand-roll here because
 // the schedule is one-shot-at-midnight, not generic cron, so a 25-line
@@ -33,6 +36,7 @@ import path from 'node:path';
 import { mkdirSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 
 import type { DbHandle } from '../db/index.ts';
+import { formatLocalDate, nextMidnightMs } from '../localDate.ts';
 
 export interface BackupOpts {
   /** Directory where backup snapshots are written. Created if missing. */
@@ -49,24 +53,6 @@ export interface BackupHandle {
   runNow: () => Promise<{ dest: string }>;
   /** Cancel the scheduled chain. Idempotent. */
   stop: () => void;
-}
-
-/** Return the epoch-ms of the next local midnight strictly AFTER `nowMs`.
- * `setHours(24, 0, 0, 0)` jumps to the next day 00:00:00 (local TZ). */
-export function nextMidnightMs(nowMs: number): number {
-  const d = new Date(nowMs);
-  d.setHours(24, 0, 0, 0);
-  return d.getTime();
-}
-
-/** Format `d` as `YYYY-MM-DD` in the LOCAL TZ. `toISOString()` would shift to
- * UTC — at Stockholm local midnight (CEST) UTC is still the previous day,
- * which would produce off-by-one filenames. */
-export function formatLocalDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }
 
 /** One-hour retry interval after a transient failure. */
@@ -133,52 +119,31 @@ export function scheduleDailyBackup(handle: DbHandle, opts: BackupOpts): BackupH
     return { dest };
   }
 
-  /** Retry the failed job after 1h. The previous version called
-   * `schedule()` here, which re-computed the delay to the NEXT midnight and
-   * effectively skipped the day. We must call `runOnce()` itself. After
-   * runOnce settles (success OR another failure), chain back to the
-   * next-midnight `schedule()` so the daily anchor is restored. */
-  function retry(): void {
+  /** Run the job, then chain to the next midnight; on failure retry in 1h
+   * (disk full, permission glitch) instead of waiting another 24h. */
+  async function attempt(): Promise<void> {
     if (stopped) return;
-    timer = setTimeout(() => {
-      void (async () => {
-        try {
-          await runOnce();
-        } catch (e) {
-          process.stderr.write(`[backup] retry failed: ${(e as Error).message}\n`);
-          // Still failing — keep retrying every hour until midnight rolls
-          // around. schedule() handles the next-midnight anchor on success.
-          retry();
-          return;
-        }
-        schedule();
-      })();
-    }, RETRY_MS);
+    // Anchor on the day the run began: one that crosses midnight must not skip a day.
+    const startedAt = now();
+    try {
+      await runOnce();
+    } catch (e) {
+      process.stderr.write(`[backup] failed: ${(e as Error).message}\n`);
+      if (!stopped) timer = setTimeout(() => void attempt(), RETRY_MS);
+      return;
+    }
+    if (stopped) return;
+    timer = setTimeout(() => void attempt(), nextMidnightMs(startedAt) - now());
   }
 
-  function schedule(): void {
-    if (stopped) return;
-    const delay = nextMidnightMs(now()) - now();
-    timer = setTimeout(() => {
-      void (async () => {
-        try {
-          await runOnce();
-        } catch (e) {
-          process.stderr.write(`[backup] failed: ${(e as Error).message}\n`);
-          // Transient failure (disk full, permission glitch): retry in 1h
-          // instead of waiting another 24h.
-          retry();
-          return;
-        }
-        schedule();
-      })();
-    }, delay);
-  }
-
-  schedule();
+  // The start-up run; runNow waits for it so the two never overlap.
+  const started = attempt();
 
   return {
-    runNow: runOnce,
+    runNow: async () => {
+      await started;
+      return runOnce();
+    },
     stop: () => {
       stopped = true;
       if (timer !== null) {
