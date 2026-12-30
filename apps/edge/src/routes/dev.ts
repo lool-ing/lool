@@ -26,6 +26,9 @@
 //   - calls printerSink.print() so the stdout sink emits one JSON line; a
 //     sink that fails on this partial envelope does not fail the read.
 //
+// Without `competition_id` both simulate routes store where a reader's card
+// or punch would go: in the active competition.
+//
 // Convenience: if `competition_id` is unknown the route auto-seeds the
 // competition row so the FK accepts the events insert. The real path
 // (the new-competition wizard, bin/lool.ts) requires the competition to exist.
@@ -35,6 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { competitions } from '../db/schema.ts';
+import { loadActiveCompetitionId } from './sessions.ts';
 import { insertEvent } from '../si/eventInserter.ts';
 import { ingestEventorCache } from '../eventor/cache.ts';
 import { formatClockTime, readoutChannel, resultsChannel } from '@lool-ing/shared-types';
@@ -129,7 +133,11 @@ export default async function registerDevRoutes(app: FastifyInstance): Promise<v
   if (process.env.LOOL_DEV !== '1') return;
 
   app.post('/api/__dev/simulate-read', async (req, reply) => {
-    const validated = validateBody(req.body as SimulateReadBody);
+    const body = req.body as SimulateReadBody;
+    const validated = validateBody({
+      ...body,
+      competition_id: body.competition_id ?? loadActiveCompetitionId(app),
+    });
     if (!validated) {
       return reply.code(400).send({ error: 'invalid simulate-read body' });
     }
@@ -221,7 +229,11 @@ export default async function registerDevRoutes(app: FastifyInstance): Promise<v
       app.log.warn({ err }, 'simulate-read: dev print failed');
     }
 
-    return reply.code(201).send({ local_seq: inserted.local_seq, broadcasted: true });
+    return reply.code(201).send({
+      local_seq: inserted.local_seq,
+      broadcasted: true,
+      competition_id: validated.competition_id,
+    });
   });
 
   // seed the Eventor cache from the bundled
@@ -248,7 +260,7 @@ export default async function registerDevRoutes(app: FastifyInstance): Promise<v
   // control_code, time_ms } with time_ms the punch time (epoch ms).
   app.post('/api/__dev/simulate-radio', async (req, reply) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const id = b['competition_id'];
+    const id = b['competition_id'] ?? loadActiveCompetitionId(app);
     const [card, code, timeMs] = [b['card_number'], b['control_code'], b['time_ms']];
     if (
       typeof id !== 'string' ||
@@ -285,6 +297,6 @@ export default async function registerDevRoutes(app: FastifyInstance): Promise<v
       { source: 'radio', actor: null }
     );
     app.wsBroadcast(resultsChannel(id), { type: 'radio_punch', payload: {} });
-    return reply.code(201).send({ ok: true });
+    return reply.code(201).send({ ok: true, competition_id: id });
   });
 }

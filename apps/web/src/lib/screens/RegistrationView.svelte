@@ -34,9 +34,9 @@
     lookupEventorBySiCard,
     lookupCompetitorByCard,
     setManualStatus,
-    setActiveCompetition,
   } from '#lib/api/client.ts';
   import WalkupModal from '#lib/screens/WalkupModal.svelte';
+  import ReaderElsewhereNotice from '#lib/components/ReaderElsewhereNotice.svelte';
   import CardRebindNotices from '#lib/components/CardRebindNotices.svelte';
   import type { CardRebind } from '#lib/api/client.ts';
   import AddRunnerSheet from '#lib/components/AddRunnerSheet.svelte';
@@ -112,15 +112,8 @@
     }
     // Fetch competition + classes when the route shell didn't pre-load
     // them (mirrors the v1 ReadoutView pattern — thin shell, the
-    // view fetches its own data). Also claim active-competition so the
-    // bridge routes card_reads to this competition's readout channel
-    // (same as ReadoutView's mountReadout).
+    // view fetches its own data).
     if (resolvedClasses.length === 0) void load();
-    // Claim active competition so card_reads route here. Soft-fail so a
-    // server hiccup doesn't break the page mount.
-    void setActiveCompetition(competitionId).catch(() => {
-      /* soft fail */
-    });
     subscription = createCardSubscription({
       competitionId,
       // classifyCard splits the dispatch: 'known' → show already-
@@ -380,6 +373,7 @@
 </script>
 
 <div class="registration" data-testid="registration-view">
+  <ReaderElsewhereNotice {competitionId} />
   <header class="reg-head">
     <h1>{t('registration.title')}</h1>
     <p class="welcome">{t('registration.welcome')}</p>

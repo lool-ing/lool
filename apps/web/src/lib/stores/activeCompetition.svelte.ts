@@ -1,26 +1,21 @@
 // Authored for lool. Not ported from upstream.
 //
-// Module-scoped runes store for the operator's "active competition" —
-// the workspace context for every comp-scoped surface (Avläsning, Anmälda,
-// Resultat, Export, Hyrbrickor, Registrering). Backend already persists
-// this in the `config` table; the store mirrors it so the sidebar nav
-// and the pill switcher don't have to re-fetch on every render.
+// Module-scoped runes store for two things that may differ:
+//   - the competition on screen (`id`, `value`): the workspace context for
+//     every comp-scoped surface. It follows the URL and sticks, so
+//     "Tävlingar" and Inställningar keep it.
+//   - the competition the readers send to (`readerId`, `reader`): one value
+//     for the whole server, kept in the `config` table.
 //
-// Why this exists: clicking "Tävlingar" used to route to `/` and unset
-// the URL-derived activeCompId, which silently disabled the rest of the
-// nav. The pill makes the active competition explicit and survives that
-// navigation. Per UX skill rule `back-stack-integrity` ("never silently
-// reset the navigation stack or unexpectedly jump to home") and
-// `empty-nav-state` ("explain why an unavailable destination is hidden,
-// don't just hide it").
-//
-// Cross-tab consideration: a single laptop with a single browser tab
-// is the supported configuration, so we don't ship a BroadcastChannel
-// sync — if the operator opens a second tab, the second tab will hydrate
-// from the same server state on mount.
+// Opening a competition never moves the readers from another one (issue #37):
+// view() only claims them when no competition has them, and set() is the
+// operator's choice. The layout polls refreshReader(), so a switch made
+// elsewhere shows on open screens.
 
 import type { CompetitionDTO } from '@lool-ing/shared-types';
 import {
+  ApiError,
+  claimActiveCompetition,
   getActiveCompetition,
   setActiveCompetition,
   clearActiveCompetition,
@@ -28,6 +23,12 @@ import {
 } from '../api/client.ts';
 
 let _activeId = $state<string | null>(null);
+let _viewedId = $state<string | null>(null);
+// False until the edge has let this computer claim or set (ADR-0007).
+let _canSwitch = $state(false);
+let _claiming = $state(0);
+// A reader poll older than a later claim or switch is dropped.
+let _readerVersion = 0;
 let _list = $state<CompetitionDTO[]>([]);
 let _initialized = $state(false);
 // A list read older than a later read or write is dropped.
@@ -35,11 +36,24 @@ let _version = 0;
 
 export const activeCompetition = {
   get id(): string | null {
-    return _activeId;
+    return _viewedId ?? _activeId;
   },
   get value(): CompetitionDTO | null {
-    if (_activeId === null) return null;
+    const id = _viewedId ?? _activeId;
+    return _list.find((c) => c.id === id) ?? null;
+  },
+  get readerId(): string | null {
+    return _activeId;
+  },
+  get reader(): CompetitionDTO | null {
     return _list.find((c) => c.id === _activeId) ?? null;
+  },
+  get canSwitch(): boolean {
+    return _canSwitch;
+  },
+  /** A claim is on its way: who has the readers is not settled. */
+  get claiming(): boolean {
+    return _claiming > 0;
   },
   get list(): CompetitionDTO[] {
     return _list;
@@ -66,7 +80,7 @@ export const activeCompetition = {
     }
   },
   /** Refresh the list (e.g. after creating a new competition). Keeps
-   * the current activeId untouched. */
+   * the current ids untouched. */
   async refreshList(): Promise<void> {
     const mine = ++_version;
     try {
@@ -91,13 +105,16 @@ export const activeCompetition = {
   forget(competitionId: string): void {
     _list = _list.filter((c) => c.id !== competitionId);
     if (_activeId === competitionId) _activeId = null;
+    if (_viewedId === competitionId) _viewedId = null;
   },
-  /** Switch the active competition. Calls the backend so the bridge
-   * and other tabs see the same value. Throws on backend error so the
-   * caller can surface a toast / disable the affected control. */
+  /** The operator's choice: move the readers here. Throws on backend error
+   * so the caller can surface it. */
   async set(competitionId: string): Promise<void> {
     await setActiveCompetition(competitionId);
+    _readerVersion++;
+    _canSwitch = true;
     _activeId = competitionId;
+    _viewedId = competitionId;
     // If the new id is not in our cached list (e.g. created in another
     // tab + selected from a deep link), refresh so the pill can render
     // its name.
@@ -111,11 +128,38 @@ export const activeCompetition = {
     await clearActiveCompetition();
     _activeId = null;
   },
-  /** Sync the store from the URL when SvelteKit lands on a
-   * /competition/:id/... route. Avoids a redundant server round-trip
-   * if the id already matches. */
-  async syncFromUrl(competitionId: string): Promise<void> {
-    if (_activeId === competitionId) return;
-    await this.set(competitionId);
+  /** A /competition/:id/... page is on screen. The edge gives it the readers
+   * only if no competition has them. */
+  async view(competitionId: string): Promise<void> {
+    _viewedId = competitionId;
+    if (!_list.some((c) => c.id === competitionId)) void this.refreshList();
+    _claiming++;
+    try {
+      const claimed = await claimActiveCompetition(competitionId);
+      _readerVersion++;
+      _canSwitch = true;
+      _activeId = claimed.competition_id;
+    } catch (e) {
+      // A helper's computer may not (ADR-0007); it only reads who has them.
+      if (e instanceof ApiError && e.status === 403) _canSwitch = false;
+      await this.refreshReader();
+    } finally {
+      _claiming--;
+    }
+  },
+  /** Ask who has the readers now. */
+  async refreshReader(): Promise<void> {
+    const mine = _readerVersion;
+    try {
+      const { competition_id } = await getActiveCompetition();
+      if (mine !== _readerVersion) return;
+      const moved = competition_id !== _activeId;
+      _activeId = competition_id;
+      // Only for a move: this runs every 2 s.
+      if (moved && competition_id !== null && !_list.some((c) => c.id === competition_id))
+        await this.refreshList();
+    } catch {
+      // Soft fail — the next poll asks again.
+    }
   },
 };

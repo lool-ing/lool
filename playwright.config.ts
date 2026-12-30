@@ -38,6 +38,13 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 2 : 0,
   reporter: 'list',
+  // The readers' competition is one value for the whole server, and most
+  // specs set it: the spec that asserts on it runs after all the others.
+  // Alone: pnpm e2e --project=readers --no-deps
+  projects: [
+    { name: 'chromium', testIgnore: '**/active-competition.spec.ts' },
+    { name: 'readers', testMatch: '**/active-competition.spec.ts', dependencies: ['chromium'] },
+  ],
   use: {
     baseURL: `http://localhost:${TEST_WEB_PORT}`,
     trace: 'on-first-retry',

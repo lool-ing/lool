@@ -40,6 +40,11 @@
 
   const active = $derived(activeCompetition.value);
   const list = $derived(activeCompetition.list);
+  const readerId = $derived(activeCompetition.readerId);
+  // The pill names the competition on screen; say so when the readers have another.
+  const elsewhere = $derived(
+    active !== null && !activeCompetition.claiming && readerId !== active.id
+  );
 
   // Recent-first ordering. Created_at_ms is monotonic per row so this
   // gives a stable, no-locale-dependent sort. Filter by case-insensitive
@@ -117,13 +122,20 @@
     data-testid="active-comp-pill"
   >
     <div class="pill-inner">
-      <span class="label">{t('active.label')}</span>
+      <span class="label">{t(elsewhere ? 'active.viewing' : 'active.label')}</span>
       {#if active === null}
         <span class="name muted">{t('active.empty')}</span>
         <span class="date muted">—</span>
       {:else}
         <span class="name" title={active.name}>{active.name}</span>
         <span class="date">{active.date}</span>
+        {#if elsewhere}
+          <span class="readers" data-testid="active-comp-readers">
+            {activeCompetition.reader
+              ? t('active.readers', { name: activeCompetition.reader.name })
+              : t('active.readers.none')}
+          </span>
+        {/if}
       {/if}
     </div>
     <Icon name="chevron-down" size={16} />
@@ -160,14 +172,14 @@
               <button
                 type="button"
                 class="row"
-                class:current={comp.id === active?.id}
+                class:current={comp.id === readerId}
                 onclick={() => void selectComp(comp.id)}
                 role="option"
-                aria-selected={comp.id === active?.id}
+                aria-selected={comp.id === readerId}
               >
                 <span class="row-name">{comp.name}</span>
                 <span class="row-date">{comp.date}</span>
-                {#if comp.id === active?.id}
+                {#if comp.id === readerId}
                   <span class="row-check"><Icon name="check" size={16} /></span>
                 {/if}
               </button>
@@ -249,6 +261,12 @@
     color: var(--fg-faint);
     font-family: var(--font-mono);
     font-feature-settings: 'tnum' 1;
+  }
+  .readers {
+    grid-column: 1 / -1;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .date.muted {
     color: var(--fg-faint);

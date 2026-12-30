@@ -29,6 +29,7 @@
   } from '../lib/stores/bridgeStatus.svelte.ts';
   import { activeCompetition } from '../lib/stores/activeCompetition.svelte.ts';
   import { getBridgeStatus } from '../lib/api/client.ts';
+  import { untrack } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
 
@@ -122,15 +123,17 @@
   });
 
   // Hydrate the activeCompetition store on first paint. Subsequent
-  // navigation to /competition/X/... syncs the URL id back into the
-  // store so the sidebar pill always mirrors the current workspace.
+  // navigation to /competition/X/... tells the store what is on screen, so
+  // the sidebar pill always mirrors the current workspace.
   $effect(() => {
     if (typeof document === 'undefined') return;
     void activeCompetition.init();
   });
   $effect(() => {
-    if (urlCompId !== null && activeCompetition.initialized) {
-      void activeCompetition.syncFromUrl(urlCompId);
+    const id = urlCompId;
+    if (id !== null && activeCompetition.initialized) {
+      // Only the URL re-runs this, not the store that view() reads.
+      untrack(() => void activeCompetition.view(id));
     }
   });
 
@@ -155,6 +158,8 @@
         // right visual state and the Reconnect button is offered.
         bridgeStatus.set('closed');
       }
+      // The readers may have been moved to another competition.
+      if (activeCompetition.initialized) await activeCompetition.refreshReader();
       if (cancelled) return;
       timer = setTimeout(tick, 2000);
     }

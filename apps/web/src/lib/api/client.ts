@@ -1817,6 +1817,14 @@ export function setActiveCompetition(competitionId: string): Promise<{ competiti
   });
 }
 
+/** Take the readers only if no competition has them; answers who has them. */
+export function claimActiveCompetition(competitionId: string): Promise<{ competition_id: string }> {
+  return apiFetch('/api/sessions/active-competition', {
+    method: 'POST',
+    body: { competition_id: competitionId, only_if_unset: true },
+  });
+}
+
 export function clearActiveCompetition(): Promise<void> {
   return apiFetch('/api/sessions/active-competition', { method: 'DELETE' });
 }

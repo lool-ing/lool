@@ -28,7 +28,7 @@
   import { t } from '#lib/i18n/index.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import Button from '#lib/ui/Button.svelte';
-  import { createCompetitionFromWizard, setActiveCompetition } from '#lib/api/client.ts';
+  import { createCompetitionFromWizard } from '#lib/api/client.ts';
   import WizardStep1 from './WizardStep1.svelte';
   import WizardStep2 from './WizardStep2.svelte';
   import { validDate } from './wizardDate.ts';
@@ -240,14 +240,6 @@
       });
       if (result.ok) {
         clearDraft();
-        // Set the active competition so reload + bridge reconnect both
-        // point at the freshly-created row. Failure here is non-fatal —
-        // the readout view will fall back to the URL parameter.
-        try {
-          await setActiveCompetition(result.data.competition_id);
-        } catch {
-          /* non-fatal */
-        }
         await goto(resolve('/competition/[id]/readout', { id: result.data.competition_id }));
         return;
       }
