@@ -200,8 +200,14 @@ test('one tab: the pill goes from A to B, Byt hit moves the readers, B shows the
 
 test('registration for another competition listens to that one', async ({ page, request }) => {
   const { a, b } = await twoStages(request);
+  // An old read: the desk ignores it, but the server's replay of it says that
+  // B's subscription is in place. A read before that never reaches the desk.
+  await simulateRead(request, b, ANNA, []);
   await open(page, `/competition/${a}/registration`);
+  const subscribed = readoutSubscribed(page);
   await follow(page, `/competition/${b}/registration`);
+  await subscribed;
+  await expect(page.getByTestId('walkup-modal')).toHaveCount(0);
   await simulateRead(request, b, 9_999_999, []);
   await expect(page.getByTestId('walkup-modal')).toBeVisible();
 });
