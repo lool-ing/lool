@@ -96,7 +96,7 @@ describe('SettingsView — ROC section', () => {
 
   beforeEach(async () => {
     installFetch();
-    await activeCompetition.set('A');
+    await activeCompetition.view('A');
   });
   afterEach(() => {
     if (component) void unmount(component);
@@ -115,7 +115,7 @@ describe('SettingsView — ROC section', () => {
     expect(patches).toHaveLength(0);
 
     // The operator switches to B before A answers.
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     expect(saveButton().disabled).toBe(true);
 
@@ -147,7 +147,7 @@ describe('SettingsView — ROC section', () => {
     expect(saveButton().disabled).toBe(true);
 
     // The operator switches to B while A's save is still in flight.
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     radioGets['B']!.resolve(status('B', '555', true));
     await settle();

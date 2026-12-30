@@ -387,7 +387,9 @@
     window.addEventListener('keydown', onKeydown);
   });
 
+  let gone = false;
   onDestroy(() => {
+    gone = true;
     if (subscription) subscription.disconnect();
     if (flashTimer) clearTimeout(flashTimer);
     if (walkupTimer) clearTimeout(walkupTimer);
@@ -424,7 +426,8 @@
       // the competition row was deleted under us.
       toast(userMessage(err));
     }
-    connectWs();
+    // Left while loading: nothing may subscribe for a view that is gone.
+    if (!gone) connectWs();
   }
 
   function connectWs(): void {

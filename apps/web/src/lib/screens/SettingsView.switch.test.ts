@@ -61,7 +61,7 @@ describe('SettingsView — answers for the competition the operator left', () =>
 
   beforeEach(async () => {
     installFetch();
-    await activeCompetition.set('A');
+    await activeCompetition.view('A');
     component = mount(SettingsView, { target: document.body });
     await settle();
   });
@@ -80,7 +80,7 @@ describe('SettingsView — answers for the competition the operator left', () =>
     await settle();
     expect(held.map((h) => h.url)).toEqual(['/api/competitions/A/liveresultat/credentials']);
 
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     // B's card is usable at once, not held by A's save.
     expect($<HTMLButtonElement>('liveresultat-save')!.disabled).toBe(false);
@@ -110,7 +110,7 @@ describe('SettingsView — answers for the competition the operator left', () =>
     await settle();
     expect(held.map((h) => h.url)).toEqual(['/api/competitions/A/event-codes']);
 
-    await activeCompetition.set('B');
+    await activeCompetition.view('B');
     await settle();
     expect($<HTMLButtonElement>('helper-codes-generate-registration')!.disabled).toBe(false);
 

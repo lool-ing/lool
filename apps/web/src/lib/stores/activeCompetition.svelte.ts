@@ -2,15 +2,15 @@
 //
 // Module-scoped runes store for two things that may differ:
 //   - the competition on screen (`id`, `value`): the workspace context for
-//     every comp-scoped surface. It follows the URL and sticks, so
-//     "Tävlingar" and Inställningar keep it.
+//     every comp-scoped surface. The address decides it. A page without one
+//     ("Tävlingar", Inställningar) keeps the one this tab showed last.
 //   - the competition the readers send to (`readerId`, `reader`): one value
 //     for the whole server, kept in the `config` table.
 //
-// Opening a competition never moves the readers from another one (issue #37):
-// view() only claims them when no competition has them, and set() is the
-// operator's choice. The layout polls refreshReader(), so a switch made
-// elsewhere shows on open screens.
+// Looking at a competition never moves the readers from another one (issue
+// #37): view() only claims them when no competition has them, and set() is
+// "Byt hit". The layout polls refreshReader(), so a switch made elsewhere
+// shows on open screens.
 
 import type { CompetitionDTO } from '@lool-ing/shared-types';
 import {
@@ -22,38 +22,108 @@ import {
   listCompetitions,
 } from '../api/client.ts';
 
-let _activeId = $state<string | null>(null);
-let _viewedId = $state<string | null>(null);
-// False until the edge has let this computer claim or set (ADR-0007).
-let _canSwitch = $state(false);
-let _claiming = $state(0);
-// A reader poll older than a later claim or switch is dropped.
+/** Per tab, so a reload of Inställningar stays where it was. */
+const KEPT_KEY = 'lool.viewedCompetition';
+function loadKept(): string | null {
+  try {
+    return sessionStorage.getItem(KEPT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// undefined until the edge has said; null is "no competition".
+let _readerId = $state<string | null | undefined>(undefined);
+/** The competition in the address, known to exist or not. */
+let _onScreen = $state<string | null>(null);
+/** The last one shown that the list has. */
+let _kept = $state<string | null>(loadKept());
+let _refused = $state(false);
+let _claiming = $state(false);
+/** The claim for the page on screen failed and may work next time. */
+let _retry = false;
+// A claim answered after another page came on screen is dropped, and so is
+// a reader poll older than a later claim or switch.
+let _page = 0;
 let _readerVersion = 0;
 let _list = $state<CompetitionDTO[]>([]);
 let _initialized = $state(false);
 // A list read older than a later read or write is dropped.
 let _version = 0;
 
+/** Keep what is on screen once the list confirms it exists, drop it when the
+ * list no longer does, and else take the readers' as the one to stay on. */
+function keep(): void {
+  // No list yet (or none at all) says nothing about what exists.
+  if (_list.length === 0) return;
+  const listed = (id: string | null | undefined) => _list.some((c) => c.id === id);
+  _kept = [_onScreen, _kept, _readerId].find(listed) ?? null;
+  try {
+    if (_kept === null) sessionStorage.removeItem(KEPT_KEY);
+    else sessionStorage.setItem(KEPT_KEY, _kept);
+  } catch {
+    // No storage: a reload starts from the readers' competition.
+  }
+}
+
+async function readers(competitionId: string | null): Promise<void> {
+  const moved = competitionId !== _readerId;
+  _readerId = competitionId;
+  keep();
+  // Only for a move: the poll runs every 2 s.
+  if (moved && competitionId !== null && !_list.some((c) => c.id === competitionId))
+    await activeCompetition.refreshList();
+}
+
+async function claim(competitionId: string): Promise<void> {
+  const page = _page;
+  try {
+    const claimed = await claimActiveCompetition(competitionId);
+    if (page !== _page) return;
+    _retry = false;
+    _refused = false;
+    _readerVersion++;
+    await readers(claimed.competition_id);
+  } catch (e) {
+    if (page !== _page) return;
+    // A helper's computer may not (ADR-0007). Another 4xx will not come
+    // right by asking again.
+    _refused = e instanceof ApiError && e.status === 403;
+    _retry = !(e instanceof ApiError && e.status < 500);
+  }
+}
+
+async function readReader(): Promise<void> {
+  const mine = _readerVersion;
+  try {
+    const { competition_id } = await getActiveCompetition();
+    if (mine === _readerVersion) await readers(competition_id);
+  } catch {
+    // Soft fail — the next poll asks again.
+  }
+}
+
 export const activeCompetition = {
   get id(): string | null {
-    return _viewedId ?? _activeId;
+    return _onScreen ?? _kept;
   },
   get value(): CompetitionDTO | null {
-    const id = _viewedId ?? _activeId;
+    const id = _onScreen ?? _kept;
     return _list.find((c) => c.id === id) ?? null;
   },
-  get readerId(): string | null {
-    return _activeId;
+  get readerId(): string | null | undefined {
+    return _readerId;
   },
   get reader(): CompetitionDTO | null {
-    return _list.find((c) => c.id === _activeId) ?? null;
+    return _list.find((c) => c.id === _readerId) ?? null;
   },
+  /** False once the edge has said this computer may not move the readers. */
   get canSwitch(): boolean {
-    return _canSwitch;
+    return !_refused;
   },
-  /** A claim is on its way: who has the readers is not settled. */
+  /** The claim for this page is on its way: who has the readers is not settled. */
   get claiming(): boolean {
-    return _claiming > 0;
+    return _claiming;
   },
   get list(): CompetitionDTO[] {
     return _list;
@@ -61,33 +131,26 @@ export const activeCompetition = {
   get initialized(): boolean {
     return _initialized;
   },
-  /** Fetch the persisted active competition + the full list from the
-   * backend and populate the store. Idempotent — second call is a no-op
-   * if already populated. Call this from +layout.svelte $effect so every
-   * page sees the same hydrated state on first paint. */
+  /** Read the competition list and who has the readers. Idempotent — second
+   * call is a no-op. Call this from +layout.svelte $effect so every page sees
+   * the same hydrated state on first paint. */
   async init(): Promise<void> {
     if (_initialized) return;
-    try {
-      const [active, listed] = await Promise.all([getActiveCompetition(), listCompetitions()]);
-      _list = listed.competitions;
-      _activeId = active.competition_id;
-    } catch {
-      // Network error on first paint — the StationCard's reconnect path
-      // already shows the operator that the edge is unreachable. Leave
-      // the store empty; init() can be retried later.
-    } finally {
-      _initialized = true;
-    }
+    // Both soft-fail: the StationCard already shows an unreachable edge.
+    await this.refreshList();
+    await readReader();
+    _initialized = true;
   },
-  /** Refresh the list (e.g. after creating a new competition). Keeps
-   * the current ids untouched. */
+  /** Refresh the list (e.g. after creating a new competition). */
   async refreshList(): Promise<void> {
     const mine = ++_version;
     try {
       const listed = await listCompetitions();
+      if (mine !== _version) return;
       // Unchanged is left alone: nothing on screen re-runs for it.
-      if (mine === _version && JSON.stringify(listed.competitions) !== JSON.stringify(_list))
+      if (JSON.stringify(listed.competitions) !== JSON.stringify(_list))
         _list = listed.competitions;
+      keep();
     } catch {
       // Soft fail — old list stays visible.
     }
@@ -101,65 +164,46 @@ export const activeCompetition = {
     _list = _list.map((c) => (c.id === competition.id ? competition : c));
   },
   /** Drop a deleted competition; the backend has already cleared it as
-   * the active one. */
+   * the readers' one. */
   forget(competitionId: string): void {
     _list = _list.filter((c) => c.id !== competitionId);
-    if (_activeId === competitionId) _activeId = null;
-    if (_viewedId === competitionId) _viewedId = null;
+    if (_readerId === competitionId) _readerId = null;
+    if (_kept === competitionId) _kept = null;
+    keep();
   },
-  /** The operator's choice: move the readers here. Throws on backend error
-   * so the caller can surface it. */
+  /** "Byt hit": move the readers, not what is on screen. Throws on backend
+   * error so the caller can surface it. */
   async set(competitionId: string): Promise<void> {
     await setActiveCompetition(competitionId);
+    _retry = false;
+    _refused = false;
     _readerVersion++;
-    _canSwitch = true;
-    _activeId = competitionId;
-    _viewedId = competitionId;
-    // If the new id is not in our cached list (e.g. created in another
-    // tab + selected from a deep link), refresh so the pill can render
-    // its name.
-    if (!_list.some((c) => c.id === competitionId)) {
-      await this.refreshList();
-    }
+    await readers(competitionId);
   },
-  /** Clear the active competition. Used by the home picker when the
-   * operator explicitly wants no scope (rare; mostly for tests). */
+  /** Leave the readers with no competition. */
   async clear(): Promise<void> {
     await clearActiveCompetition();
-    _activeId = null;
+    _readerVersion++;
+    _readerId = null;
   },
-  /** A /competition/:id/... page is on screen. The edge gives it the readers
-   * only if no competition has them. */
-  async view(competitionId: string): Promise<void> {
-    _viewedId = competitionId;
+  /** The address changed; null is a page without a competition. The edge
+   * gives a competition the readers only if no other has them. */
+  async view(competitionId: string | null): Promise<void> {
+    _onScreen = competitionId;
+    const page = ++_page;
+    _retry = false;
+    _claiming = competitionId !== null;
+    keep();
+    if (competitionId === null) return;
     if (!_list.some((c) => c.id === competitionId)) void this.refreshList();
-    _claiming++;
-    try {
-      const claimed = await claimActiveCompetition(competitionId);
-      _readerVersion++;
-      _canSwitch = true;
-      _activeId = claimed.competition_id;
-    } catch (e) {
-      // A helper's computer may not (ADR-0007); it only reads who has them.
-      if (e instanceof ApiError && e.status === 403) _canSwitch = false;
-      await this.refreshReader();
-    } finally {
-      _claiming--;
-    }
+    await claim(competitionId);
+    // Refused or failed: ask who has them instead.
+    if (page === _page && (_refused || _retry)) await readReader();
+    if (page === _page) _claiming = false;
   },
-  /** Ask who has the readers now. */
+  /** Poll who has the readers, after trying a failed claim again. */
   async refreshReader(): Promise<void> {
-    const mine = _readerVersion;
-    try {
-      const { competition_id } = await getActiveCompetition();
-      if (mine !== _readerVersion) return;
-      const moved = competition_id !== _activeId;
-      _activeId = competition_id;
-      // Only for a move: this runs every 2 s.
-      if (moved && competition_id !== null && !_list.some((c) => c.id === competition_id))
-        await this.refreshList();
-    } catch {
-      // Soft fail — the next poll asks again.
-    }
+    if (_retry && _onScreen !== null) await claim(_onScreen);
+    await readReader();
   },
 };

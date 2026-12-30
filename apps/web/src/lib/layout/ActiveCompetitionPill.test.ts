@@ -1,10 +1,13 @@
 // Authored for lool. Not ported from upstream.
 //
-// A competition switch the server refuses with its own text says
-// "Något gick fel"; the raw text goes to the console only.
+// The pill chooses what is on screen: it goes there and never moves the
+// readers (issue #37). "Byt hit" in the notice does that.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
+
+const { goto } = vi.hoisted(() => ({ goto: vi.fn(async () => {}) }));
+vi.mock('$app/navigation', () => ({ goto }));
 
 import ActiveCompetitionPill from './ActiveCompetitionPill.svelte';
 import { activeCompetition } from '../stores/activeCompetition.svelte.ts';
@@ -26,21 +29,18 @@ describe('ActiveCompetitionPill', () => {
     flushSync();
   };
 
-  it('a refused switch with server text says Något gick fel, never the text', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const json = (body: unknown, status = 200) =>
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { 'content-type': 'application/json' },
-      });
+  it('choosing a competition only goes to it', async () => {
+    const posts: string[] = [];
     global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'POST') return json({ error: 'SQLITE_BUSY: database is locked' }, 500);
-      if (String(input).includes('active-competition')) return json({ competition_id: null });
-      return json({
-        competitions: [
-          { id: 'c1', name: 'Exempeltävlingen', date: '2026-10-10', created_at_ms: 1 },
-        ],
-      });
+      if (init?.method === 'POST') posts.push(String(input));
+      const body = String(input).includes('active-competition')
+        ? { competition_id: 'c0' }
+        : {
+            competitions: [
+              { id: 'c1', name: 'Exempeltävlingen', date: '2026-10-10', created_at_ms: 1 },
+            ],
+          };
+      return new Response(JSON.stringify(body), { status: 200 });
     }) as unknown as typeof fetch;
     await activeCompetition.init();
     component = mount(ActiveCompetitionPill, { target: document.body, props: {} });
@@ -48,8 +48,8 @@ describe('ActiveCompetitionPill', () => {
     await settle();
     document.querySelector<HTMLElement>('[role="option"]')!.click();
     await settle();
-    expect(document.querySelector('.switch-error')!.textContent).toBe('Något gick fel');
-    expect(document.body.textContent).not.toContain('SQLITE_BUSY');
-    expect(log).toHaveBeenCalled();
+    expect(posts).toEqual([]);
+    expect(goto).toHaveBeenCalledWith('/competition/c1/readout');
+    expect(document.querySelector('[data-testid="active-comp-panel"]')).toBeNull();
   });
 });

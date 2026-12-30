@@ -7,7 +7,7 @@
 // (playwright.config.ts).
 
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { BASE, seedCompetition } from './helpers/seed.ts';
+import { BASE, seedCompetition, simulateRead } from './helpers/seed.ts';
 import { readoutSubscribed } from './helpers/readout.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -158,4 +158,75 @@ test('at 375 px the notice fits and its button is a full target', async ({
   await page.screenshot({ path: testInfo.outputPath('notice-375.png') });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: testInfo.outputPath('notice-1280.png') });
+});
+
+/** Choose a competition in the sidebar pill: it goes to its readout. */
+async function choose(page: Page, name: string): Promise<void> {
+  await page.getByTestId('active-comp-pill').click();
+  await page.getByTestId('active-comp-panel').getByRole('option', { name }).click();
+  await expect(page.getByTestId('active-comp-pill')).toContainText(name);
+}
+
+/** Follow a link inside the app: the same route keeps its component. */
+async function follow(page: Page, href: string): Promise<void> {
+  await page.evaluate((to) => {
+    const a = document.createElement('a');
+    a.href = to;
+    document.body.append(a);
+    a.click();
+  }, href);
+  await page.waitForURL(`**${href}`);
+  await page.waitForLoadState('networkidle');
+}
+
+test('one tab: the pill goes from A to B, Byt hit moves the readers, B shows the read', async ({
+  page,
+  request,
+}) => {
+  const { a, b, names } = await twoStages(request);
+  await open(page, `/competition/${a}/readout`);
+  // Before the click: B's socket opens with its page.
+  const subscribed = readoutSubscribed(page);
+  await choose(page, names.b);
+  await page.waitForURL(`**/competition/${b}/readout`);
+  // Choosing moved nothing.
+  expect(await active(request)).toBe(a);
+  await page.getByTestId('readers-switch').click();
+  await expect(page.getByTestId('readers-elsewhere')).toHaveCount(0);
+  await subscribed;
+  expect(await readCard(request, ANNA)).toBe(b);
+  await expect(page.getByTestId('card-number').first()).toHaveText(String(ANNA));
+});
+
+test('registration for another competition listens to that one', async ({ page, request }) => {
+  const { a, b } = await twoStages(request);
+  await open(page, `/competition/${a}/registration`);
+  await follow(page, `/competition/${b}/registration`);
+  await simulateRead(request, b, 9_999_999, []);
+  await expect(page.getByTestId('walkup-modal')).toBeVisible();
+});
+
+test('Ny tävling and Avbryt leaves the competition on screen', async ({ page, request }) => {
+  const { b, names } = await twoStages(request);
+  await open(page, `/competition/${b}/readout`);
+  await page.locator('.sidebar').getByText('Tävlingar', { exact: true }).click();
+  await page.getByTestId('open-wizard').first().click();
+  await page.getByTestId('wiz-cancel').click();
+  await expect(page.getByTestId('active-comp-pill')).toContainText(names.b);
+});
+
+test('a competition deleted elsewhere is not kept on screen', async ({ page, request }) => {
+  const { names } = await twoStages(request);
+  const name = `Tom ${Date.now()}`;
+  const made = await request.post(`${BASE}/api/competitions`, {
+    data: { name, date: '2026-10-09' },
+  });
+  const { id } = (await made.json()) as { id: string };
+  await open(page, `/competition/${id}/readout`);
+  await page.locator('.sidebar').getByText('Tävlingar', { exact: true }).click();
+  await expect(page.getByTestId('active-comp-pill')).toContainText(name);
+  expect((await request.delete(`${BASE}/api/competitions/${id}`)).status()).toBe(204);
+  await expect(page.getByTestId('active-comp-pill').locator('.name')).toHaveText(names.a, {
+    timeout: 10_000,
+  });
 });

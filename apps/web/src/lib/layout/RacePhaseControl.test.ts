@@ -25,6 +25,8 @@ describe('RacePhaseControl', () => {
   let posts: Array<{ url: string; body: unknown }>;
   // Holds back the answer to a reset until released.
   let hold: Promise<void> | null;
+  let urls: string[] = [];
+  let holdSwitch: Promise<void> | null = null;
   // The competition list and the undo preview can be made to fail.
   let listFails: boolean;
   let undoFails: boolean;
@@ -54,11 +56,16 @@ describe('RacePhaseControl', () => {
     changedTo = null;
     posts = [];
     hold = null;
+    urls = [];
+    holdSwitch = null;
     listFails = false;
     undoFails = false;
     postFails = false;
     global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
+      if (init?.method === 'POST') urls.push(url);
+      if (init?.method === 'POST' && url.endsWith('/active-competition') && holdSwitch)
+        await holdSwitch;
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), {
           status,
@@ -123,8 +130,30 @@ describe('RacePhaseControl', () => {
     document.body.innerHTML = '';
   });
 
+  // "Byt hit" moves the readers; it must not move what the buttons act on.
+  for (const [what, startedAt] of [
+    ['start-race', null],
+    ['reset-race', START],
+  ] as const)
+    it(`${what} acts on the page on screen when a slow "Byt hit" answers after leaving`, async () => {
+      startedAtMs = startedAt;
+      await activeCompetition.view('c2');
+      let release!: () => void;
+      holdSwitch = new Promise<void>((r) => (release = r));
+      const switched = activeCompetition.set('c2');
+      holdSwitch = null;
+      await activeCompetition.view('c1');
+      release();
+      await switched;
+      component = mount(RacePhaseControl, { target: document.body });
+      await settle();
+      await click(what === 'start-race' ? 'start-race-btn' : 'reset-race-btn');
+      await click(what === 'start-race' ? 'start-race-confirm' : 'reset-race-confirm');
+      expect(urls.filter((u) => u.endsWith(what))).toEqual([`/api/competitions/c1/${what}`]);
+    });
+
   const mountIt = async () => {
-    await activeCompetition.set('c1');
+    await activeCompetition.view('c1');
     await activeCompetition.refreshList();
     component = mount(RacePhaseControl, { target: document.body });
     await settle();
@@ -266,7 +295,7 @@ describe('RacePhaseControl', () => {
     await click('reset-race-btn');
     await click('reset-race-confirm');
     await click('reset-race-force-check');
-    await activeCompetition.set('c2');
+    await activeCompetition.view('c2');
     await settle();
     el('reset-race-confirm')?.click();
     await settle();
@@ -288,7 +317,7 @@ describe('RacePhaseControl', () => {
     await mountIt();
     await click('reset-race-btn');
     await click('reset-race-confirm');
-    await activeCompetition.set('c2');
+    await activeCompetition.view('c2');
     await settle();
     hold = null;
     release();

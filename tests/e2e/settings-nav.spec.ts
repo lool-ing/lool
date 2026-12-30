@@ -337,10 +337,9 @@ for (const [state, error, text] of [
   });
 }
 
-// Switching competition through the sidebar picker (activeCompetition.set)
-// while the settings page is open. The picker also navigates to the new
-// competition's readout; that route is held back so the settings page stays
-// mounted, as it does for the moment a slow load takes to land.
+// The competition changing under an open settings page. The sidebar picker
+// cannot (it leaves the page); deleting the shown one in another tab can, and
+// the readers' competition takes its place.
 async function twoCompetitions(
   page: Page,
   request: APIRequestContext
@@ -354,16 +353,25 @@ async function twoCompetitions(
   expect(nameB, 'competition B is listed').not.toBe('');
   // Not the server's shared value: specs in other workers set it too.
   await pinActive(page, a);
-  await page.route('**/src/routes/competition/**', () => {
-    /* never answered: the readout does not open */
-  });
   return { a, b, nameB };
 }
 
-async function switchTo(page: Page, name: string): Promise<void> {
-  await page.getByTestId('active-comp-pill').click();
-  await page.getByTestId('active-comp-panel').getByRole('option', { name }).click();
-  await expect(page.getByTestId('active-comp-pill')).toContainText(name);
+async function switchTo(page: Page, a: string, b: string, name: string): Promise<void> {
+  // A is gone from the list, and the readers are on B. The list is read once:
+  // no request is left in flight when the test ends.
+  const listed = (await (await page.request.get(`${BASE}/api/competitions`)).json()) as {
+    competitions: Array<{ id: string }>;
+  };
+  const competitions = listed.competitions.filter((c) => c.id !== a);
+  await pinActive(page, b);
+  await page.route('**/api/competitions', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { competitions } })
+      : route.continue()
+  );
+  await expect(page.getByTestId('active-comp-pill').locator('.name')).toHaveText(name, {
+    timeout: 10_000,
+  });
 }
 
 test('a late Liveresultat and helper-code load for the old competition is ignored', async ({
@@ -433,7 +441,7 @@ test('a late Liveresultat and helper-code load for the old competition is ignore
   await page.goto('/installningar');
   await expect(page.getByTestId('settings-view')).toBeVisible({ timeout: 20_000 });
   await aAsked;
-  await switchTo(page, nameB);
+  await switchTo(page, a, b, nameB);
   const live = page.locator('#liveresultat');
   await expect(live.getByTestId('liveresultat-id')).toHaveValue('222');
   await expect(page.locator('#hjalpkoder').getByTestId('helper-code-row')).toHaveCount(2);
@@ -478,7 +486,7 @@ test('a Liveresultat draft typed in one competition is not saved into the next',
   await live.getByTestId('liveresultat-id').fill('999');
   await live.getByTestId('liveresultat-password').fill('halvskrivet');
 
-  await switchTo(page, nameB);
+  await switchTo(page, a, b, nameB);
   await expect(live.getByTestId('liveresultat-id')).toHaveValue('');
   await expect(live.getByTestId('liveresultat-password')).toHaveValue('');
   releaseB();

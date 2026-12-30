@@ -16,6 +16,7 @@
   const elsewhere = $derived(
     activeCompetition.initialized &&
       !activeCompetition.claiming &&
+      activeCompetition.readerId !== undefined &&
       activeCompetition.readerId !== competitionId
   );
   let busy = $state(false);

@@ -42,7 +42,8 @@
   // unsets scope and silently disables every comp-scoped nav item. The
   // store is initialised in the $effect below; until it resolves the
   // URL value is the only source.
-  const urlCompId = $derived(page.params['id'] ?? null);
+  // `_new` is the wizard's address, not a competition.
+  const urlCompId = $derived(page.params['id'] === '_new' ? null : (page.params['id'] ?? null));
   const activeCompId = $derived(urlCompId ?? activeCompetition.id);
 
   // Map URL → sidebar route prop so the active item highlights correctly.
@@ -131,7 +132,7 @@
   });
   $effect(() => {
     const id = urlCompId;
-    if (id !== null && activeCompetition.initialized) {
+    if (activeCompetition.initialized) {
       // Only the URL re-runs this, not the store that view() reads.
       untrack(() => void activeCompetition.view(id));
     }

@@ -21,8 +21,11 @@
   const competitionId = $derived(page.params['id'] ?? '');
 </script>
 
+<!-- Keyed: another competition is a fresh view (reads, subscription). -->
 {#if competitionId}
-  <ReadoutView {competitionId} />
+  {#key competitionId}
+    <ReadoutView {competitionId} />
+  {/key}
 {:else}
   <p class="muted">…</p>
 {/if}
