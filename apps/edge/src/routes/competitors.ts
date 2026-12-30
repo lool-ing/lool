@@ -83,7 +83,15 @@ import {
   readoutChannel,
 } from '@lool-ing/shared-types';
 import { LoseResult, OptionalReason, phoneValid, emailValid } from '@lool-ing/shared-types';
-import { classes, clubs, competitions, competitors, events, hiredCards } from '../db/schema.ts';
+import {
+  classes,
+  clubs,
+  competitions,
+  competitors,
+  events,
+  hiredCards,
+  type EventPayload,
+} from '../db/schema.ts';
 import { UnknownCompetitor, writeStartTimes } from '../db/startTimes.ts';
 import type { Competitor } from '../db/types.ts';
 import { resultLost } from './_cardResult.ts';
@@ -101,8 +109,8 @@ const PatchConsentSchema = z.object({
 // PATCH /api/competitors/:id/profile body schema (this session, not a plan).
 // Operator-driven edits to an existing competitor row — name, club, class
 // assignment, card number or bib (SOFT TR 7.5.4; '' or null clears it). Each
-// field is optional; an empty body is a 200 no-op. Card-number changes emit a card_bound event so the projection
-// can re-match pending reads to the corrected card. A card change that would
+// field is optional; an empty body is a 200 no-op. Card-number changes emit a card_bound event (card_unbound when
+// cleared) so the projection can re-match pending reads and the change can be undone. A card change that would
 // take the runner's result away is 409 has_result unless lose_result names
 // what is lost (routes/_cardResult.ts).
 export const PatchProfileSchema = z
@@ -774,8 +782,8 @@ export default async function registerCompetitors(app: FastifyInstance): Promise
   // consent PATCH above so the 422 gate stays unambiguous. Validates
   // (a) competitor exists, (b) any class_id belongs to the same competition,
   // (c) any new card_number isn't already taken by a different competitor in
-  // the same competition. Card-number changes emit a card_bound event for
-  // projection consistency.
+  // the same competition. Card-number changes emit a card_bound event
+  // (card_unbound when cleared) for projection consistency.
   app.patch<{ Params: { id: string } }>('/api/competitors/:id/profile', async (req, reply) => {
     const { id } = req.params;
     const parsed = PatchProfileSchema.safeParse(req.body ?? {});
@@ -856,28 +864,37 @@ export default async function registerCompetitors(app: FastifyInstance): Promise
     const newCard = parsed.data.card_number;
     app.loolDb.sqlite.transaction(() => {
       app.loolDb.db.update(competitors).set(update).where(eq(competitors.id, id)).run();
-      if (cardChanged && typeof newCard === 'number') {
+      if (cardChanged) {
         const seq = app.loolNextLocalSeq(app.loolDb, app.loolNodeId);
+        // Logged so the change can be undone (card-binds/undo).
+        const payload: EventPayload =
+          typeof newCard === 'number'
+            ? {
+                event_type: 'card_bound',
+                competitor_id: id,
+                card_number: newCard,
+                walkup: false,
+                consent_at_ms: row.consentAtMs ?? now,
+                previous_card_number: row.cardNumber,
+              }
+            : {
+                event_type: 'card_unbound',
+                competitor_id: id,
+                // Not null: it differs from the new card, which is null.
+                card_number: row.cardNumber as number,
+              };
         app.loolDb.db
           .insert(events)
           .values({
             nodeId: app.loolNodeId,
             localSeq: seq,
             competitionId: row.competitionId,
-            eventType: 'card_bound',
+            eventType: payload.event_type,
             eventTimeMs: now,
             recordedAtMs: now,
             source: 'screen',
             actor: req.loolActor,
-            payload: {
-              event_type: 'card_bound',
-              competitor_id: id,
-              card_number: newCard,
-              walkup: false,
-              consent_at_ms: row.consentAtMs ?? now,
-              // Logged so the change can be undone (card-binds/undo).
-              previous_card_number: row.cardNumber,
-            },
+            payload,
           })
           .run();
       }

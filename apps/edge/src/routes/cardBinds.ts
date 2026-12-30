@@ -10,10 +10,11 @@
 //        404 when the competition does not exist.
 //   POST /api/competitions/:id/card-binds/undo { node_id, local_seq } —
 //        undoes a card replacement (POST /api/competitors replace mode,
-//        which logs previous_card_number): the competitor gets the old card
-//        back, as a new card_bound event (or card_unbound when there was no
-//        old card) pointing at the one it undoes (ADR-0003: undo is a
-//        compensating event; ADR-0011 rule 2). 404 no such bind;
+//        which logs previous_card_number) or a card cleared by hand
+//        (card_unbound): the competitor gets the old card back, as a new
+//        card_bound event (or card_unbound when there was no old card)
+//        pointing at the one it undoes (ADR-0003: undo is a compensating
+//        event; ADR-0011 rule 2). 404 no such bind;
 //        409 not_undoable (a bind with no old card logged, or an undo);
 //        409 already_undone; 409 card_changed_since when the competitor's
 //        card was changed again (undo that first); 409 card_taken when
@@ -45,7 +46,7 @@ const UndoInput = z
   })
   .strict();
 
-type CardBound = Extract<EventPayload, { event_type: 'card_bound' }>;
+type CardBind = Extract<EventPayload, { event_type: 'card_bound' | 'card_unbound' }>;
 
 export default async function registerCardBindsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string; cardNumber: string } }>(
@@ -86,13 +87,19 @@ export default async function registerCardBindsRoutes(app: FastifyInstance): Pro
           )
         )
         .all();
-      const target = binds.find(
-        (e) => e.nodeId === node_id && e.localSeq === local_seq && e.eventType === 'card_bound'
-      );
+      const target = binds.find((e) => e.nodeId === node_id && e.localSeq === local_seq);
       if (!target) return reply.code(404).send({ error: 'card_bind_not_found' });
-      const bind = target.payload as CardBound;
-      if (bind.previous_card_number === undefined || bind.undoes !== undefined)
+      const bind = target.payload as CardBind;
+      if (
+        bind.undoes !== undefined ||
+        (bind.event_type === 'card_bound' && bind.previous_card_number === undefined)
+      )
         return reply.code(409).send({ error: 'not_undoable' });
+      // The card the change left the competitor with, and the one it took away.
+      const [given, previous] =
+        bind.event_type === 'card_bound'
+          ? [bind.card_number, bind.previous_card_number ?? null]
+          : [null, bind.card_number];
       const undoneBefore = binds.some((e) => {
         const u = (e.payload as { undoes?: { node_id: string; local_seq: number } }).undoes;
         return u?.node_id === node_id && u.local_seq === local_seq;
@@ -107,10 +114,8 @@ export default async function registerCardBindsRoutes(app: FastifyInstance): Pro
         )
         .get();
       if (!row) return reply.code(404).send({ error: 'competitor_not_found' });
-      if (row.cardNumber !== bind.card_number)
-        return reply.code(409).send({ error: 'card_changed_since' });
+      if (row.cardNumber !== given) return reply.code(409).send({ error: 'card_changed_since' });
 
-      const previous = bind.previous_card_number;
       if (previous !== null) {
         const holder = app.loolDb.db
           .select({ id: competitors.id })
@@ -154,7 +159,7 @@ export default async function registerCardBindsRoutes(app: FastifyInstance): Pro
                 card_number: previous,
                 walkup: false,
                 consent_at_ms: row.consentAtMs ?? now,
-                previous_card_number: bind.card_number,
+                previous_card_number: given,
                 undoes,
               };
         app.loolDb.db
