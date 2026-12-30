@@ -65,4 +65,22 @@ describe('ReaderElsewhereNotice', () => {
     expect(text).not.toContain('operatörsdatorn');
     expect(document.querySelector('[data-testid="readers-switch"]')).not.toBeNull();
   });
+
+  it('a refused switch with server text says Något gick fel, never the text', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let posts = 0;
+    await show(
+      () => json({ competition_id: 'a' }),
+      // The page's claim answers; the switch after it fails.
+      () =>
+        posts++ === 0
+          ? json({ competition_id: 'a' })
+          : json({ error: 'SQLITE_BUSY: database is locked' }, 500)
+    );
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(document.body.textContent).toContain('Något gick fel');
+    expect(document.body.textContent).not.toContain('SQLITE_BUSY');
+    expect(log).toHaveBeenCalled();
+  });
 });

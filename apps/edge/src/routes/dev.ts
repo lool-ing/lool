@@ -26,8 +26,9 @@
 //   - calls printerSink.print() so the stdout sink emits one JSON line; a
 //     sink that fails on this partial envelope does not fail the read.
 //
-// Without `competition_id` both simulate routes store where a reader's card
-// or punch would go: in the active competition.
+// Without `competition_id` both simulate routes store where the serial inputs
+// would: a card read or a serial radio punch goes to the active competition.
+// (ROC punches are polled per competition.)
 //
 // Convenience: if `competition_id` is unknown the route auto-seeds the
 // competition row so the FK accepts the events insert. The real path

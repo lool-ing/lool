@@ -48,14 +48,16 @@ let _page = 0;
 let _readerVersion = 0;
 let _list = $state<CompetitionDTO[]>([]);
 let _initialized = $state(false);
+/** The list has answered at least once; an empty one then means none exist. */
+let _listed = false;
 // A list read older than a later read or write is dropped.
 let _version = 0;
 
 /** Keep what is on screen once the list confirms it exists, drop it when the
  * list no longer does, and else take the readers' as the one to stay on. */
 function keep(): void {
-  // No list yet (or none at all) says nothing about what exists.
-  if (_list.length === 0) return;
+  // No list yet says nothing about what exists.
+  if (!_listed) return;
   const listed = (id: string | null | undefined) => _list.some((c) => c.id === id);
   _kept = [_onScreen, _kept, _readerId].find(listed) ?? null;
   try {
@@ -150,6 +152,7 @@ export const activeCompetition = {
       // Unchanged is left alone: nothing on screen re-runs for it.
       if (JSON.stringify(listed.competitions) !== JSON.stringify(_list))
         _list = listed.competitions;
+      _listed = true;
       keep();
     } catch {
       // Soft fail — old list stays visible.

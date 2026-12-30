@@ -93,6 +93,16 @@ describe('the competition on screen', () => {
     expect(without.id).toBe('b');
   });
 
+  it('drops a stored id when there are no competitions at all', async () => {
+    sessionStorage.setItem('lool.viewedCompetition', 'gone');
+    listed = [];
+    reader = null;
+    const store = await load();
+    await store.init();
+    expect(store.id).toBeNull();
+    expect(sessionStorage.getItem('lool.viewedCompetition')).toBeNull();
+  });
+
   it('an unknown id in the address does not stick', async () => {
     const store = await load();
     await store.init();
@@ -114,6 +124,22 @@ describe('the readers', () => {
     claimStatus = 200;
     await store.refreshReader();
     expect(claims).toEqual(['b', 'b']);
+    expect(store.readerId).toBe('b');
+  });
+
+  it('a claim that never reached the edge is tried again', async () => {
+    reader = null;
+    const store = await load();
+    await store.init();
+    const answering = global.fetch;
+    global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new TypeError('Failed to fetch');
+      return answering(url, init);
+    }) as unknown as typeof fetch;
+    await store.view('b');
+    expect(store.canSwitch).toBe(true);
+    global.fetch = answering;
+    await store.refreshReader();
     expect(store.readerId).toBe('b');
   });
 
