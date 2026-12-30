@@ -158,6 +158,32 @@ describe('ReaderElsewhereNotice', () => {
     expect(document.body.textContent).toContain('Avläsningar går till Etapp ett, inte hit.');
   });
 
+  it('does not say "nu hit" again when a claim got no answer and the page asks anew', async () => {
+    let read: () => Response = () => json({ competition_id: 'a' });
+    let posts = 0;
+    await show(
+      () => read(),
+      () => {
+        posts++;
+        if (posts > 2) throw new TypeError('network');
+        return json({ competition_id: posts === 1 ? 'a' : 'b' });
+      }
+    );
+    const { activeCompetition } = await import('../stores/activeCompetition.svelte.ts');
+    document.querySelector<HTMLElement>('[data-testid="readers-switch"]')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(document.body.textContent).toContain('Avläsningar går nu hit.');
+    // None has them any more, and the claim is lost on the way.
+    read = () => json({ competition_id: null });
+    await activeCompetition.refreshReader();
+    expect(posts).toBe(3);
+    // The same page again (?walkup changed), and the edge is out of reach.
+    read = () => json({ error: 'down' }, 503);
+    await activeCompetition.view('b');
+    await new Promise((r) => setTimeout(r));
+    expect(document.body.textContent).not.toContain('Avläsningar går nu hit.');
+  });
+
   it('a Byt hit that goes through ends the unknown state', async () => {
     let down = false;
     let posts = 0;

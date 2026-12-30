@@ -281,6 +281,22 @@ describe('the competition on screen', () => {
     expect(store.value?.id).toBe('new');
   });
 
+  it('the same address again waits for the list already asked for', async () => {
+    const lists = holdLists();
+    const store = await load();
+    listed = ['a', 'new'];
+    void store.view('new');
+    await settle();
+    // Brickregister navigates for every character typed in its search.
+    void store.view('new');
+    void store.view('new');
+    await settle();
+    expect(lists).toHaveLength(1);
+    lists[0]!();
+    await settle();
+    expect(store.value?.id).toBe('new');
+  });
+
   it('a refresh after a change asks again, and the polls wait for that one', async () => {
     const lists = holdLists();
     const store = await load();

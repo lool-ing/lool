@@ -21,7 +21,7 @@
   let box: HTMLElement | null = null;
   let busy = $state(false);
   let moved = $state(false);
-  const here = $derived(moved && !elsewhere && !lost);
+  const here = $derived(moved && readerId === competitionId && !lost);
   let error: string | null = $state(null);
 
   // An old error is not about a later notice.

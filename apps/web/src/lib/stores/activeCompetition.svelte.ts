@@ -201,11 +201,12 @@ export const activeCompetition = {
   },
   /** The address changed; null is a page without a competition. */
   view(competitionId: string | null): Promise<void> {
+    const opened = competitionId !== _address;
     _address = competitionId;
     if (competitionId !== null) {
       _pending = competitionId;
       // A list asked for before this was opened says nothing about it.
-      if (!row(competitionId)) _listing = null;
+      if (opened && !row(competitionId)) _listing = null;
       // None had them; this page asks for them, so that may be over.
       if (_readerId === null && _maySwitch !== false) _readerId = undefined;
     }
