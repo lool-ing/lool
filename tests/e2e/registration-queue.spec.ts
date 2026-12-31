@@ -27,7 +27,7 @@
 // Test isolation: serial mode (mirrors walkup.spec.ts pattern — the
 // bridge's tmp SQLite DB is shared across all e2e files).
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -195,4 +195,73 @@ test('a saved walk-up gives a toast on the registration desk', async ({ page, re
   await page.getByTestId('walkup-consent').check();
   await page.getByTestId('walkup-save').click();
   await expect(page.getByTestId('reg-toast')).toContainText('Provlöpare Tre anmäld i');
+});
+
+test.describe('where the toast lands', () => {
+  /** Save a walk-up; with `next`, another card waits and its walk-up opens at once. */
+  async function saveWalkup(page: Page, id: string, next: boolean): Promise<void> {
+    await page.goto(`/competition/${id}/registration`);
+    await page.getByTestId('reg-manual-input').fill('7500331');
+    await page.getByTestId('reg-manual-form').getByRole('button', { name: 'Lägg till' }).click();
+    await page.getByRole('button', { name: /direktanmälan/ }).click();
+    if (next) {
+      await simulateRead(page.request, id, 7_500_332);
+      await expect(page.getByTestId('reg-queue-badge')).toContainText('1');
+    }
+    await page.getByTestId('walkup-name').fill('Provlöpare Fyra');
+    await page.getByTestId('walkup-class').selectOption({ index: 1 });
+    await page.getByTestId('walkup-consent').check();
+    await page.getByTestId('walkup-save').click();
+    await expect(page.getByTestId('reg-toast')).toContainText('Provlöpare Fyra anmäld i');
+    if (next) {
+      await page.getByRole('button', { name: /direktanmälan/ }).click();
+      await expect(page.getByTestId('walkup-card')).toHaveValue('7500332');
+    } else {
+      await expect(page.getByTestId('walkup-modal')).toHaveCount(0);
+    }
+  }
+
+  /** Both boxes from one frame: the toast lives about 3 s. */
+  const boxes = (page: Page) =>
+    page.evaluate(() => {
+      const box = (id: string) =>
+        document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().toJSON() as
+          DOMRect | undefined;
+      const consent = document.querySelector('[data-testid="walkup-consent"]');
+      return {
+        toast: box('reg-toast')!,
+        name: box('walkup-name'),
+        consent: consent?.closest('label')?.getBoundingClientRect().toJSON() as DOMRect | undefined,
+        width: innerWidth,
+        height: innerHeight,
+      };
+    });
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 375, height: 667 } });
+
+    test('it covers no field of the next walk-up', async ({ page, request }) => {
+      const { competitionId: id } = await seedCompetition(request, { controls: 3 });
+      await saveWalkup(page, id, true);
+      const { toast, name, consent } = await boxes(page);
+      expect(toast.top).toBeGreaterThanOrEqual(0);
+      expect(toast.bottom, 'above the consent row').toBeLessThanOrEqual(consent!.top);
+      expect(toast.bottom, 'above the first field').toBeLessThanOrEqual(name!.top);
+    });
+
+    test('without a dialog it stays at the bottom', async ({ page, request }) => {
+      const { competitionId: id } = await seedCompetition(request, { controls: 3 });
+      await saveWalkup(page, id, false);
+      const { toast, height } = await boxes(page);
+      expect(height - toast.bottom).toBeCloseTo(24, 0);
+    });
+  });
+
+  test('on a wide screen it stays at the bottom, over a dialog too', async ({ page, request }) => {
+    const { competitionId: id } = await seedCompetition(request, { controls: 3 });
+    await saveWalkup(page, id, true);
+    const { toast, width, height } = await boxes(page);
+    expect(height - toast.bottom).toBeCloseTo(24, 0);
+    expect(toast.left + toast.width / 2).toBeCloseTo(width / 2, 0);
+  });
 });

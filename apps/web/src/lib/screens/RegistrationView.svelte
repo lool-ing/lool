@@ -558,7 +558,14 @@
   />
 
   {#if toastMessage !== null}
-    <div class="toast" role="status" data-testid="reg-toast">{toastMessage}</div>
+    <div
+      class="toast"
+      class:over-dialog={currentCard !== null || addSheetOpen}
+      role="status"
+      data-testid="reg-toast"
+    >
+      {toastMessage}
+    </div>
   {/if}
 </div>
 
@@ -838,5 +845,14 @@
     font-size: var(--fs-label);
     box-shadow: var(--shadow-lg);
     z-index: 100;
+  }
+  /* On a phone a dialog fills the screen: over its heading, not its fields. */
+  @media (max-width: 640px) {
+    .toast.over-dialog {
+      top: var(--space-sm);
+      bottom: auto;
+      width: max-content;
+      max-width: calc(100vw - 2 * var(--space-sm));
+    }
   }
 </style>
